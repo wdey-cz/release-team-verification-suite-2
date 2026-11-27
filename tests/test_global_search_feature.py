@@ -14,6 +14,7 @@ from pages.cozeva_patient_dashboard_page import CozevaPatientDashboardPage
 @pytest.mark.GlobalSearchTestPackage
 class TestGlobalSearch:
 
+    # noinspection PyTypeChecker
     @pytest.mark.GlobalSearch
     def test_global_search(self, logged_in_driver, base_url, config_assists):
         """
@@ -69,17 +70,17 @@ class TestGlobalSearch:
                 search_strings['Patient'] = choice(mspl_page.fetch_patient_names()) if mspl_page.fetch_patient_names() else None
 
 
-                config_assists.add_log_update("Collected search strings from MSPL page for measure: " + random_measure + " - " + str(search_strings), driver=driver, status="PASS")
+                config_assists.add_log_update("Collected search strings from MSPL page for measure: " + random_measure, driver=driver, status="PASS")
                 registries_page.navigate_to_url(rc.base_landing_url)
                 registries_page.ajax_preloader_wait("Returning to registries page after collecting search strings for measure: " + random_measure)
 
             else:
                 config_assists.add_log_update("Failed to load MSPL page for measure: " + random_measure, driver=driver, status="FAIL")
 
-        except Exception:
+        except Exception as e:
             try:
                 config_assists.add_log_update("Error during MSPL data collection for measure: " + random_measure, driver=driver, status="FAIL")
-            except Exception:
+            except Exception as e:
                 pass
             traceback.print_exc()
             failed_cases += 1
@@ -87,74 +88,106 @@ class TestGlobalSearch:
         try:
             # Perform global search for collected strings
             header_nav = HeaderNavBar(driver)
-
-            # Perform Global search for Practice F_03_01/F_03_02
+            #Perform Global search for Practice F_03_01/F_03_02
             if search_strings['Practice']:
-                config_assists.add_log_update("Performing global search for Practice: " + search_strings['Practice'], driver=driver, status="IN_PROGRESS")
-                config_assists.add_log_heartbeat("starting test case F_03_01: Validate collection header for practice search")
-                header_nav.enter_global_search_value(search_strings['Practice'], 'Practice')
-                start_time = time.perf_counter()
-                collection_header_visible = header_nav.submit_global_search()
-                time_taken = f"{time.perf_counter() - start_time:.2f}"
-                header_nav.ajax_preloader_wait("Global search for Practice: " + search_strings['Practice'])
 
-                if collection_header_visible:
-                    config_assists.add_log_test_case(
-                        message=f"Global search for Practice: {search_strings['Practice']} - Collection header is visible.",
-                        test_case_id="F_03_01",
-                        status="PASSED",
-                        driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Practice: " + search_strings['Practice'],
-                    )
-                else:
+                try:
+                    config_assists.add_log_update("Performing global search for Practice: " + search_strings['Practice'], driver=driver, status="IN_PROGRESS")
+                    config_assists.add_log_heartbeat("starting test case F_03_01: Validate collection header for practice search")
+                    header_nav.enter_global_search_value(search_strings['Practice'], 'Practice')
+                    start_time = time.perf_counter()
+                    collection_header_visible = header_nav.submit_global_search()
+                    time_taken = f"{time.perf_counter() - start_time:.2f}"
+                    header_nav.ajax_preloader_wait("Global search for Practice: " + search_strings['Practice'])
+
+                    if collection_header_visible:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Practice: {search_strings['Practice']} - Collection header is visible.",
+                            test_case_id="F_03_01",
+                            status="PASSED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Practice: " + search_strings['Practice'],
+                        )
+                    else:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Practice: {search_strings['Practice']} - Collection header is visible.",
+                            test_case_id="F_03_01",
+                            status="FAILED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Practice: " + search_strings['Practice'],
+                        )
+                        failed_cases += 1
+
+                    config_assists.add_log_heartbeat("Finished test case F_03_01: Validate collection header for practice search")
+
+                except Exception as e:
+                    config_assists.add_log_update("Error during test case F_03_01: Validate collection header for practice search", driver=driver, status="FAIL")
                     config_assists.add_log_test_case(
                         message=f"Global search for Practice: {search_strings['Practice']} - Collection header is visible.",
                         test_case_id="F_03_01",
                         status="FAILED",
                         driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Practice: " + search_strings['Practice'],
+                        time_taken_ms="x",
+                        comment="Global search for Practice: " + search_strings['Practice'] + " - Error: " + str(e),
                     )
+                    traceback.print_exc()
                     failed_cases += 1
 
-                config_assists.add_log_heartbeat("Finished test case F_03_01: Validate collection header for practice search")
+                try:
+                    config_assists.add_log_heartbeat("starting test case F_03_02: Practice Registry Loading after global search")
 
-                config_assists.add_log_heartbeat("starting test case F_03_02: Practice Registry Loading after global search")
+                    # now we will click on the practice result and validate.
+                    client_name = config_assists.db.get_customer_name_from_id(rc.client_id)
+                    header_nav.click_global_search_result("Practice", client_name)
 
-                # now we will click on the practice result and validate.
-                client_name = config_assists.db.get_customer_name_from_id(rc.client_id)
-                header_nav.click_global_search_result("Practice", client_name)
+                    # Switch to the new tab opened after clicking on the practice result
+                    start_time = time.perf_counter()
+                    rc.tab_switched = header_nav.switch_tab(1)
+                    header_nav.ajax_preloader_wait("Global search for Practice: " + search_strings['Practice'])
+                    time_taken = f"{time.perf_counter() - start_time:.2f}"
 
-                # Switch to the new tab opened after clicking on the practice result
-                start_time = time.perf_counter()
-                header_nav.switch_tab(1)
-                header_nav.ajax_preloader_wait("Global search for Practice: " + search_strings['Practice'])
-                time_taken = f"{time.perf_counter() - start_time:.2f}"
+                    load_post_click = registries_page.is_registries_page_opened()
 
-                load_post_click = registries_page.is_registries_page_opened()
+                    if load_post_click:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Practice: {search_strings['Practice']} - Navigated to practice page successfully.",
+                            test_case_id="F_03_02",
+                            status="PASSED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Practice: " + search_strings['Practice'],
+                        )
+                    else:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Practice: {search_strings['Practice']} - Navigated to practice page successfully.",
+                            test_case_id="F_03_02",
+                            status="FAILED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Practice: " + search_strings['Practice'],
+                        )
+                        failed_cases += 1
 
-                if load_post_click:
-                    config_assists.add_log_test_case(
-                        message=f"Global search for Practice: {search_strings['Practice']} - Navigated to practice page successfully.",
-                        test_case_id="F_03_02",
-                        status="PASSED",
-                        driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Practice: " + search_strings['Practice'],
-                    )
-                else:
+                    # header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+
+                except Exception as e:
+                    config_assists.add_log_update("Error during test case F_03_02: Practice Registry Loading after global search", driver=driver, status="FAIL")
                     config_assists.add_log_test_case(
                         message=f"Global search for Practice: {search_strings['Practice']} - Navigated to practice page successfully.",
                         test_case_id="F_03_02",
                         status="FAILED",
                         driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Practice: " + search_strings['Practice'],
+                        time_taken_ms="x",
+                        comment="Global search for Practice: " + search_strings['Practice'] + " - Error: " + str(e),
                     )
+                    traceback.print_exc()
                     failed_cases += 1
 
-                header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+                finally:
+                    if rc.tab_switched:
+                        rc.tab_switched = header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
 
                 #reset
                 config_assists.add_log_heartbeat("finished test case F_03_02: Practice Registry Loading after global search")
@@ -164,70 +197,103 @@ class TestGlobalSearch:
 
             # Test case F_03_03 and F_03_04 for Provider search
             if search_strings['Provider']:
-                config_assists.add_log_update("Performing global search for Provider: " + search_strings['Provider'], driver=driver, status="IN_PROGRESS")
-                config_assists.add_log_heartbeat("starting test case F_03_03: Validate collection header for provider search")
-                header_nav.enter_global_search_value(search_strings['Provider'], 'Provider')
-                start_time = time.perf_counter()
-                collection_header_visible = header_nav.submit_global_search()
-                time_taken = f"{time.perf_counter() - start_time:.2f}"
-                header_nav.ajax_preloader_wait("Global search for Provider: " + search_strings['Provider'])
 
-                if collection_header_visible:
-                    config_assists.add_log_test_case(
-                        message=f"Global search for Provider: {search_strings['Provider']} - Collection header is visible.",
-                        test_case_id="F_03_03",
-                        status="PASSED",
-                        driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Provider: " + search_strings['Provider'],
-                    )
-                else:
+                try:
+                    config_assists.add_log_update("Performing global search for Provider: " + search_strings['Provider'], driver=driver, status="IN_PROGRESS")
+                    config_assists.add_log_heartbeat("starting test case F_03_03: Validate collection header for provider search")
+                    header_nav.enter_global_search_value(search_strings['Provider'], 'Provider')
+                    start_time = time.perf_counter()
+                    collection_header_visible = header_nav.submit_global_search()
+                    time_taken = f"{time.perf_counter() - start_time:.2f}"
+                    header_nav.ajax_preloader_wait("Global search for Provider: " + search_strings['Provider'])
+
+                    if collection_header_visible:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Provider: {search_strings['Provider']} - Collection header is visible.",
+                            test_case_id="F_03_03",
+                            status="PASSED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Provider: " + search_strings['Provider'],
+                        )
+                    else:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Provider: {search_strings['Provider']} - Collection header is visible.",
+                            test_case_id="F_03_03",
+                            status="FAILED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Provider: " + search_strings['Provider'],
+                        )
+                        failed_cases += 1
+
+                    config_assists.add_log_heartbeat("finished test case F_03_03: Provider collection header is visible")
+
+                except Exception as e:
+                    config_assists.add_log_update("Error during test case F_03_03: Validate collection header for provider search", driver=driver, status="FAIL")
                     config_assists.add_log_test_case(
                         message=f"Global search for Provider: {search_strings['Provider']} - Collection header is visible.",
                         test_case_id="F_03_03",
                         status="FAILED",
                         driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Provider: " + search_strings['Provider'],
+                        time_taken_ms="x",
+                        comment="Global search for Provider: " + search_strings['Provider'] + " - Error: " + str(e),
                     )
+                    traceback.print_exc()
                     failed_cases += 1
+                try:
+                    config_assists.add_log_heartbeat("starting test case F_03_04: Provider Registry Loading after global search")
+                    # now we will click on the provider result and validate.
+                    client_name = config_assists.db.get_customer_name_from_id(rc.client_id)
+                    header_nav.click_global_search_result("Provider", client_name)
 
-                config_assists.add_log_heartbeat("finished test case F_03_03: Provider collection header is visible")
+                    # Switch to the new tab opened after clicking on the provider result
+                    start_time = time.perf_counter()
+                    rc.tab_switched = header_nav.switch_tab(1)
+                    header_nav.ajax_preloader_wait("Global search for Provider: " + search_strings['Provider'])
+                    time_taken = f"{time.perf_counter() - start_time:.2f}"
 
-                config_assists.add_log_heartbeat("starting test case F_03_04: Provider Registry Loading after global search")
-                # now we will click on the provider result and validate.
-                client_name = config_assists.db.get_customer_name_from_id(rc.client_id)
-                header_nav.click_global_search_result("Provider", client_name)
+                    load_post_click = registries_page.is_registries_page_opened()
 
-                # Switch to the new tab opened after clicking on the provider result
-                start_time = time.perf_counter()
-                header_nav.switch_tab(1)
-                header_nav.ajax_preloader_wait("Global search for Provider: " + search_strings['Provider'])
-                time_taken = f"{time.perf_counter() - start_time:.2f}"
+                    if load_post_click:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Provider: {search_strings['Provider']} - Navigated to provider page successfully.",
+                            test_case_id="F_03_04",
+                            status="PASSED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Provider: " + search_strings['Provider'],
+                        )
+                    else:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Provider: {search_strings['Provider']} - Navigated to provider page successfully.",
+                            test_case_id="F_03_04",
+                            status="FAILED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Provider: " + search_strings['Provider'],
+                        )
+                        failed_cases += 1
 
-                load_post_click = registries_page.is_registries_page_opened()
+                    # header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
 
-                if load_post_click:
-                    config_assists.add_log_test_case(
-                        message=f"Global search for Provider: {search_strings['Provider']} - Navigated to provider page successfully.",
-                        test_case_id="F_03_04",
-                        status="PASSED",
-                        driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Provider: " + search_strings['Provider'],
-                    )
-                else:
+                except Exception as e:
+                    config_assists.add_log_update("Error during test case F_03_04: Provider Registry Loading after global search", driver=driver, status="FAIL")
                     config_assists.add_log_test_case(
                         message=f"Global search for Provider: {search_strings['Provider']} - Navigated to provider page successfully.",
                         test_case_id="F_03_04",
                         status="FAILED",
                         driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Provider: " + search_strings['Provider'],
+                        time_taken_ms="x",
+                        comment="Global search for Provider: " + search_strings['Provider'] + " - Error: " + str(e),
                     )
+                    traceback.print_exc()
                     failed_cases += 1
 
-                header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+                finally:
+                    if rc.tab_switched:
+                        rc.tab_switched = header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+
                 #reset
                 config_assists.add_log_heartbeat("finished test case F_03_04: Provider Registry Loading after global search")
                 header_nav.navigate_to_url(rc.base_landing_url)
@@ -236,71 +302,103 @@ class TestGlobalSearch:
 
             # Test case F_03_05 and F_03_06 for Patient search
             if search_strings['Patient']:
-                config_assists.add_log_update("Performing global search for Patient: " + search_strings['Patient'], driver=driver, status="IN_PROGRESS")
-                config_assists.add_log_heartbeat("starting test case F_03_05: Validate collection header for patient search")
-                header_nav.enter_global_search_value(search_strings['Patient'], 'Patient')
-                start_time = time.perf_counter()
-                collection_header_visible = header_nav.submit_global_search()
-                time_taken = f"{time.perf_counter() - start_time:.2f}"
-                header_nav.ajax_preloader_wait("Global search for Patient: " + search_strings['Patient'])
+                try:
+                    config_assists.add_log_update("Performing global search for Patient: " + "[PHI]", driver=driver, status="IN_PROGRESS")
+                    config_assists.add_log_heartbeat("starting test case F_03_05: Validate collection header for patient search")
+                    header_nav.enter_global_search_value(search_strings['Patient'], 'Patient')
+                    start_time = time.perf_counter()
+                    collection_header_visible = header_nav.submit_global_search()
+                    time_taken = f"{time.perf_counter() - start_time:.2f}"
+                    header_nav.ajax_preloader_wait("Global search for Patient: " + "[PHI]")
 
-                if collection_header_visible:
+                    if collection_header_visible:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Patient: {"[PHI]"} - Collection header is visible.",
+                            test_case_id="F_03_05",
+                            status="PASSED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Patient: " + "[PHI]",
+                        )
+                    else:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Patient: {"[PHI]"} - Collection header is visible.",
+                            test_case_id="F_03_05",
+                            status="FAILED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Patient: " + "[PHI]",
+                        )
+                        failed_cases += 1
+
+                    config_assists.add_log_heartbeat("finished test case F_03_05: Patient collection header is visible")
+                except Exception as e:
+                    config_assists.add_log_update("Error during test case F_03_05: Validate collection header for patient search", driver=driver, status="FAIL")
                     config_assists.add_log_test_case(
-                        message=f"Global search for Patient: {search_strings['Patient']} - Collection header is visible.",
-                        test_case_id="F_03_05",
-                        status="PASSED",
-                        driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Patient: " + search_strings['Patient'],
-                    )
-                else:
-                    config_assists.add_log_test_case(
-                        message=f"Global search for Patient: {search_strings['Patient']} - Collection header is visible.",
+                        message=f"Global search for Patient: {"[PHI]"} - Collection header is visible.",
                         test_case_id="F_03_05",
                         status="FAILED",
                         driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Patient: " + search_strings['Patient'],
+                        time_taken_ms="x",
+                        comment="Global search for Patient: " + "[PHI]" + " - Error: " + str(e),
                     )
+                    traceback.print_exc()
                     failed_cases += 1
 
-                config_assists.add_log_heartbeat("finished test case F_03_05: Patient collection header is visible")
+                try:
+                    config_assists.add_log_heartbeat("starting test case F_03_06: Patient Dashboard Loading after global search")
+                    # now we will click on the patient result and validate.
+                    client_name = config_assists.db.get_customer_name_from_id(rc.client_id)
+                    header_nav.click_global_search_result("Patient", client_name)
 
-                config_assists.add_log_heartbeat("starting test case F_03_06: Patient Dashboard Loading after global search")
-                # now we will click on the patient result and validate.
-                client_name = config_assists.db.get_customer_name_from_id(rc.client_id)
-                header_nav.click_global_search_result("Patient", client_name)
+                    # Switch to the new tab opened after clicking on the patient result
+                    start_time = time.perf_counter()
+                    rc.tab_switched = header_nav.switch_tab(1)
+                    header_nav.ajax_preloader_wait("Global search for Patient: " + "[PHI]")
+                    time_taken = f"{time.perf_counter() - start_time:.2f}"
 
-                # Switch to the new tab opened after clicking on the patient result
-                start_time = time.perf_counter()
-                header_nav.switch_tab(1)
-                header_nav.ajax_preloader_wait("Global search for Patient: " + search_strings['Patient'])
-                time_taken = f"{time.perf_counter() - start_time:.2f}"
-                
-                pat_dash = CozevaPatientDashboardPage(driver)
-                success_pat_dashboard = pat_dash.is_patient_dashboard_opened()
+                    pat_dash = CozevaPatientDashboardPage(driver)
+                    success_pat_dashboard = pat_dash.is_patient_dashboard_opened()
 
-                if success_pat_dashboard:
+                    if success_pat_dashboard:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Patient: {"[PHI]"} - Navigated to patient page successfully.",
+                            test_case_id="F_03_06",
+                            status="PASSED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Patient: " + "[PHI]",
+                        )
+                    else:
+                        config_assists.add_log_test_case(
+                            message=f"Global search for Patient: {"[PHI]"} - Navigated to patient page successfully.",
+                            test_case_id="F_03_06",
+                            status="FAILED",
+                            driver=driver,
+                            time_taken_ms=time_taken,
+                            comment="Global search for Patient: " + "[PHI]",
+                        )
+                        failed_cases += 1
+
+                    # header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+
+                except Exception as e:
+                    config_assists.add_log_update("Error during test case F_03_06: Patient Dashboard Loading after global search: "+ str(e), driver=driver, status="FAIL")
                     config_assists.add_log_test_case(
-                        message=f"Global search for Patient: {search_strings['Patient']} - Navigated to patient page successfully.",
-                        test_case_id="F_03_06",
-                        status="PASSED",
-                        driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Patient: " + search_strings['Patient'],
-                    )
-                else:
-                    config_assists.add_log_test_case(
-                        message=f"Global search for Patient: {search_strings['Patient']} - Navigated to patient page successfully.",
+                        message=f"Global search for Patient: {"[PHI]"} - Navigated to patient page successfully.",
                         test_case_id="F_03_06",
                         status="FAILED",
                         driver=driver,
-                        time_taken_ms=time_taken,
-                        comment="Global search for Patient: " + search_strings['Patient'],
+                        time_taken_ms="x",
+                        comment="Global search for Patient: " + "[PHI]" + " - Error: " + str(e),
                     )
+                    traceback.print_exc()
                     failed_cases += 1
 
-                header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+                finally:
+                    if rc.tab_switched:
+                        rc.tab_switched = header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+
                 # reset
                 config_assists.add_log_heartbeat("finished test case F_03_06: Patient Dashboard Loading after global search")
                 header_nav.navigate_to_url(rc.base_landing_url)
@@ -320,7 +418,7 @@ class TestGlobalSearch:
 
         except Exception:
             traceback.print_exc()
-            assert False, "Error during final assertions or navigation in test: " + rc.test_name
+            raise
 
 
 
