@@ -99,6 +99,18 @@
       "test_groups": []
     },
     {
+      "name": "ExportDashboardTestPackage",
+      "category": "REG",
+      "desc": "Contact/Sticket Log export and Export Dashboard regression tests",
+      "available_to": "ALL_BASE",
+      "test_groups": [
+        {
+          "name": "SupportExportDashboard",
+          "desc": "Support export dashboard cases"
+        }
+      ]
+    },
+    {
       "name": "ClientScoresDaily",
       "category": "DATA",
       "desc": "Desc",
