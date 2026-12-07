@@ -93,10 +93,15 @@ class CozevaExportDashboardPage(BasePage):
 
     # Export statuses
     SUCCESS_STATUS = "Success"
+    # Exports with one of these statuses will never become ready, so they are not retried
+    FAILED_STATUSES = ("unsuccessful", "deleted", "expired")
 
     # Batch flow settings
     LOGIN_BASE_URL = "https://www.cozeva.com"
-    EXPORT_WAIT_SECONDS = 30 * 60           # fixed wait between logout and re-login
+    EXPORT_WAIT_SECONDS = 40 * 60          # fixed wait between logout and re-login
+    # Exports not ready after the re-login: wait this long, reopen the dashboard and look again, this many times
+    EXPORT_RETRY_WAIT_SECONDS = 10 * 60
+    EXPORT_RETRY_ATTEMPTS = 3
     CHART_LIST_MIN_RECORDS = 2500           # chart list must have at least this many rows to test the cron export
     CHART_LIST_FALLBACK_FROM_DATE = "01/01/2024"
     # Dashboard "Job created on" must be within this many seconds of the time we clicked the export
@@ -727,6 +732,32 @@ class CozevaExportDashboardPage(BasePage):
             self.driver.close()
             self.driver.switch_to.window(self.original_window)
 
+    # PURPOSE : Close every tab except the original one (also error tabs opened by a failed download).
+    def close_dashboard_tabs(self):
+        handles = self.driver.window_handles
+        keep = self.original_window if self.original_window in handles else handles[0]
+        for handle in handles:
+            if handle != keep:
+                self.driver.switch_to.window(handle)
+                self.driver.close()
+        self.driver.switch_to.window(keep)
+
+    # PURPOSE : Open the Export Dashboard again from the landing page, logging in first if the session
+    # ended. Tries twice; True when the dashboard is open.
+    def reopen_export_dashboard(self, rc, config_assists):
+        for _ in range(2):
+            try:
+                self.close_dashboard_tabs()
+                self.navigate_to_url(rc.base_landing_url)
+                if self.is_element_present(CozevaLoginPage.USER_NAME_ELEMENT, timeout=3):
+                    print("[ExportDashboard] Session ended; logging in again")
+                    self.relogin(rc, config_assists)
+                if self.open_export_dashboard():
+                    return True
+            except Exception:
+                traceback.print_exc()
+        return False
+
     # ---------------------------------------------------------
     # EXPORT DASHBOARD UI CHECKS
     # ---------------------------------------------------------
@@ -1076,6 +1107,9 @@ class CozevaExportDashboardPage(BasePage):
     def is_row_successful(self, row):
         status, percent = self.get_row_status(row)
         return status == self.SUCCESS_STATUS and percent >= 100, status, percent
+
+    def is_failed_status(self, status):
+        return self._norm(status) in self.FAILED_STATUSES
 
     # ---------------------------------------------------------
     # DOWNLOAD
