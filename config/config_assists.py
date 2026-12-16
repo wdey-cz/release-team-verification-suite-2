@@ -15,6 +15,7 @@ from core.config import Config
 @dataclass
 class RunConfiguration:
     prefix: str = "RTVS"
+    tab_switched: bool = False
     run_id: str | None = None
     env: str | None = None
     category: str | None = None
@@ -45,6 +46,7 @@ class RunConfiguration:
     base_landing_url: str | None = None # used for teardown reurls
     test_page_url: str | None = None # used for navs within code
     lane_id : str | None = None
+
 
 
 

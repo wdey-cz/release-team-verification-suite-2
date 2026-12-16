@@ -378,7 +378,7 @@ class TestGeneralNavigations:
         except Exception as e:
             print("Error in "+rc.test_name, e)
             traceback.print_exc()
-            assert False, f"Test failed due to exception: {e}"
+            raise
 
     @pytest.mark.PracticeRegistryNavs
     def test_practiceRegistryNavs(self, logged_in_driver, base_url, config_assists):
@@ -463,7 +463,18 @@ class TestGeneralNavigations:
                         driver=driver,
                         time_taken_ms=time_taken,
                         comment="Clicked a random metric, switched to the providers tab, clicked on a random provider, and failed to verify that the user is navigated to the provider dashboard.",)
-                    failed_cases += 1
+                elif load_status and provider_context_name != random_provider:
+                    print(f"Failed to navigate to the provider dashboard for {random_provider}. Current context: {provider_context_name}")
+                    config_assists.add_log_update("Failed to navigate to the provider dashboard for " + random_provider + " for test case F_09_06", driver=driver, )
+
+                    config_assists.add_log_test_case(
+                        message="Verify that the user can navigate from a practice registry to a provider registry.",
+                        test_case_id="F_09_06",
+                        status="FAILED",
+                        driver=driver,
+                        time_taken_ms=time_taken,
+                        comment="Clicked a random metric, switched to the providers tab, clicked on a random provider, and failed to verify that the user is navigated to the provider dashboard.",)
+                failed_cases += 1
             else:
                 print("No providers found to test navigation.")
                 config_assists.add_log_update("No providers found to test navigation for test case F_09_06", driver=driver, )
@@ -611,7 +622,7 @@ class TestGeneralNavigations:
         except Exception as e:
             print("Error in test_loop_through_practice_sidebar:", e)
             traceback.print_exc()
-            assert False, f"Test failed due to exception: {e}"
+            raise
 
     @pytest.mark.ProviderRegistryNavs
     def test_providerRegistryNavs(self, logged_in_driver, base_url, config_assists):
@@ -787,7 +798,4 @@ class TestGeneralNavigations:
         except Exception as e:
             print("Error in test_loop_through_provider_sidebar:", e)
             traceback.print_exc()
-            assert False, f"Test failed due to exception: {e}"
-
-
-
+            raise

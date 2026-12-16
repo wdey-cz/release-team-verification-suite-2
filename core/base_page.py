@@ -313,6 +313,7 @@ class BasePage:
                 lambda d: len(d.window_handles) > tab_index
             )
             self.driver.switch_to.window(self.driver.window_handles[tab_index])
+            return True
         except TimeoutException:
             print(f"Tab with index {tab_index} not found within timeout.")
 
@@ -323,6 +324,7 @@ class BasePage:
         self.switch_tab(tab_index)
         # Wait a moment for the switch to complete
         time.sleep(0.5)
+        return False
 
 
 
