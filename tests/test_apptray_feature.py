@@ -733,4 +733,4 @@ class TestGeneralNavigations:
         except Exception as e:
             print("Error in "+rc.test_name, e)
             traceback.print_exc()
-            assert False, f"Test failed due to exception: {e}"
+            raise
