@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import calendar
 import re
+import string
 from collections import defaultdict
 from config.report_generator import ReportGenerator
 from openpyxl import Workbook
@@ -29,6 +30,462 @@ import config.mfa_configuaration as mfa_config
 from pages.cozeva_hcc_v28_page import MEASURES
 
 HCC_V28_MARKER = "HCCV28ValidationPackage"
+
+# ---------------------------------------------------------------- look and feel
+FONT_FILE = Config.RTVS_ASSETS_DIR / "fonts" / "Inter.ttf"
+FALLBACK_FONT = "Segoe UI"
+BASE_FONT_PX = 15
+
+APP_STYLE = string.Template("""
+QMainWindow, #pageArea, #pageBody { background: $page; }
+QScrollArea#pageScroll { background: $page; border: none; }
+QStatusBar { background: $surface; border-top: 1px solid $border; color: $muted; font-size: 13px; }
+
+/* Sidebar */
+#sidebar { background: $side_bg; }
+QLabel#appName { color: #ffffff; font-size: 20px; font-weight: 700; }
+QLabel#appTag { color: $side_muted; font-size: 12px; }
+QLabel#navSection { color: $side_section; font-size: 11.5px; font-weight: 600; padding: 18px 14px 6px 14px; }
+QListWidget#nav { background: transparent; border: none; outline: 0; font-size: 15px; }
+QListWidget#nav::item { color: $side_text; padding: 10px 12px; margin: 2px 0; border-radius: 8px; }
+QListWidget#nav::item:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
+QListWidget#nav::item:selected { background: $accent; color: #ffffff; }
+QFrame#accountBox { background: rgba(255, 255, 255, 0.06); border-radius: 10px; }
+QLabel#accountName { color: #ffffff; font-weight: 600; }
+QLabel#accountHint { color: $side_muted; font-size: 12px; }
+QPushButton#sideLink { color: $side_link; background: transparent; border: 1px solid rgba(255, 255, 255, 0.22);
+                       border-radius: 6px; padding: 5px 12px; font-size: 13px; }
+QPushButton#sideLink:hover { background: rgba(255, 255, 255, 0.10); color: #ffffff; }
+
+/* Text */
+QLabel#pageTitle { font-size: 24px; font-weight: 700; color: $text_strong; }
+QLabel#sectionTitle { font-size: 16px; font-weight: 600; color: $text_strong; }
+QLabel#rowTitle { font-weight: 600; color: $text_strong; }
+QLabel#fieldTitle { font-weight: 600; color: $text_field; }
+QLabel#muted { color: $muted; }
+QLabel#small { color: $muted; font-size: 13px; }
+
+/* Cards */
+QFrame#card { background: $surface; border: 1px solid $border; border-radius: 10px; }
+QFrame#divider { background: $divider; border: none; min-height: 1px; max-height: 1px; }
+QFrame#infoBox { background: $surface_alt; border: 1px solid $border; border-radius: 8px; }
+
+/* Buttons */
+QPushButton { background: $btn_bg; color: $text; border: 1px solid $btn_border; border-radius: 6px; padding: 7px 14px; }
+QPushButton:hover { background: $btn_hover; border-color: $btn_border_hover; }
+QPushButton:pressed { background: $btn_pressed; }
+QPushButton:disabled { color: $disabled_text; background: $disabled_bg; }
+QPushButton#primary { background: $accent; color: #ffffff; border: 1px solid $accent; font-weight: 600; }
+QPushButton#primary:hover { background: $accent_hover; border-color: $accent_hover; }
+QPushButton#primary:pressed { background: $accent_pressed; }
+QPushButton#primary:disabled { background: $accent_disabled; border-color: $accent_disabled; color: $accent_disabled_text; }
+QToolButton#disclosure { border: none; font-size: 16px; font-weight: 600; color: $text_strong; padding: 4px 0; }
+
+/* Tables and lists */
+QTableView { background: $surface; border: 1px solid $border; border-radius: 8px; gridline-color: $divider;
+             alternate-background-color: $surface_alt; selection-background-color: $select_bg; selection-color: $text_strong; }
+QTableView::item { padding: 0 10px; border: none; }
+QTableView::item:selected { background: $select_bg; color: $text_strong; }
+QHeaderView::section { background: $header_bg; color: $muted; font-weight: 600; border: none;
+                       border-bottom: 1px solid $border; padding: 8px 10px; }
+QListWidget#checkList { background: $surface; border: 1px solid $border; border-radius: 8px; padding: 4px; outline: 0; }
+QListWidget#checkList::item { padding: 3px 6px; border-radius: 4px; color: $text; }
+QListWidget#checkList::item:hover { background: $hover_bg; }
+QListWidget#checkList::item:selected { background: $select_bg; color: $text_strong; }
+QTextEdit#log { background: $log_bg; border: 1px solid $border; border-radius: 8px; color: $text_field; }
+
+/* Theme switch in the sidebar */
+QFrame#themeSwitch { background: rgba(255, 255, 255, 0.06); border-radius: 8px; }
+QPushButton#themeBtn { background: transparent; border: none; border-radius: 6px; color: $side_text;
+                       padding: 6px 0; font-size: 13px; }
+QPushButton#themeBtn:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
+QPushButton#themeBtn:checked { background: rgba(255, 255, 255, 0.14); color: #ffffff; font-weight: 600; }
+QToolTip { background: $surface; color: $text; border: 1px solid $border; padding: 4px 6px; }
+
+/* Check boxes (also in lists): drawn here so the tick shows in both themes */
+QCheckBox::indicator, QAbstractItemView::indicator {
+    width: 16px; height: 16px; border: 1.5px solid $btn_border_hover; border-radius: 4px; background: $surface; }
+QCheckBox::indicator:hover, QAbstractItemView::indicator:hover { border-color: $accent; }
+QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {
+    background: $accent; border-color: $accent; image: url("$check_icon"); }
+QCheckBox::indicator:indeterminate, QAbstractItemView::indicator:indeterminate {
+    background: $accent; border-color: $accent; image: url("$dash_icon"); }
+QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled { background: $disabled_bg; border-color: $btn_border; }
+""")
+
+# Colours of each theme. $names in APP_STYLE are filled from here.
+THEMES = {
+    "light": {
+        "page": "#f5f6f8", "surface": "#ffffff", "surface_alt": "#fafbfc", "header_bg": "#f8f9fb",
+        "border": "#e4e7ec", "divider": "#eef0f3", "text_strong": "#111827", "text": "#1f2937",
+        "text_field": "#374151", "muted": "#5b6472", "btn_bg": "#ffffff", "btn_hover": "#f5f7fa",
+        "btn_pressed": "#eceff3", "btn_border": "#d0d5dd", "btn_border_hover": "#b9c0cc", "disabled_text": "#9aa3af",
+        "disabled_bg": "#f5f6f8", "accent": "#17794f", "accent_hover": "#136843", "accent_pressed": "#0f5737",
+        "accent_disabled": "#a3cdb8", "accent_disabled_text": "#ffffff", "select_bg": "#e2f3ea", "hover_bg": "#f1f8f4",
+        "log_bg": "#fbfbfc", "side_bg": "#0f2a21", "side_text": "#c5d6cd", "side_muted": "#9cb5a9",
+        "side_section": "#7f9a8d", "side_link": "#dbe8e1",
+        # Status labels: (background, text), text at 4.5:1 or better
+        "pills": {"ok": ("#e3f5e8", "#146c2e"), "warn": ("#fff3d6", "#7a4b00"),
+                  "bad": ("#fde8e8", "#a11d1d"), "info": ("#e3ecfd", "#1d46a8")},
+        "dots": {"ok": "#22a447", "warn": "#e0a100", "bad": "#d93636", "info": "#2b5fd9"},
+    },
+    "dark": {
+        "page": "#0e1412", "surface": "#151d1a", "surface_alt": "#18211d", "header_bg": "#1a231f",
+        "border": "#263330", "divider": "#212b27", "text_strong": "#eef3f0", "text": "#dbe3df",
+        "text_field": "#c3cec8", "muted": "#92a19a", "btn_bg": "#1b2420", "btn_hover": "#222d28",
+        "btn_pressed": "#29352f", "btn_border": "#34433c", "btn_border_hover": "#4a5b53", "disabled_text": "#5d6b64",
+        "disabled_bg": "#161e1a", "accent": "#1a8456", "accent_hover": "#1f9463", "accent_pressed": "#167049",
+        "accent_disabled": "#23463a", "accent_disabled_text": "#7f978b", "select_bg": "#1c3b2e", "hover_bg": "#1b2723",
+        "log_bg": "#111816", "side_bg": "#0c211a", "side_text": "#b4c3bb", "side_muted": "#8a9d93",
+        "side_section": "#6a7d73", "side_link": "#d2ded8",
+        "pills": {"ok": ("#16351f", "#7fd69a"), "warn": ("#3a2e10", "#f0c35a"),
+                  "bad": ("#3d1a1a", "#f29b9b"), "info": ("#18294a", "#8fb0f2")},
+        "dots": {"ok": "#3cc068", "warn": "#f0b429", "bad": "#ef5b5b", "info": "#5b8def"},
+    },
+}
+THEME_NAMES = (("light", "Light"), ("dark", "Dark"))
+CURRENT_THEME = "light"
+# Filled from the current theme by apply_theme (kept as dicts so code can read them directly)
+PILL_COLORS: dict[str, tuple[str, str]] = dict(THEMES["light"]["pills"])
+DOT_COLORS: dict[str, str] = dict(THEMES["light"]["dots"])
+THEME_ICONS = {
+    "light": '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4'
+             'M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    "dark": '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
+}
+
+# Sidebar icons (24x24 line drawings, stroked in the item's text colour)
+NAV_ICONS = {
+    "Home": '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h4.5v-6h4v6h4.5V9.5"/>',
+    "Run a test": '<circle cx="12" cy="12" r="9"/><path d="M10 8.5 15.5 12 10 15.5z"/>',
+    "Results": '<path d="M4 20V11"/><path d="M10 20V5"/><path d="M16 20v-8"/><path d="M21.5 20h-19"/>',
+    "Chrome profiles": '<path d="M12 3 19.5 6v6c0 4.3-3.2 7.9-7.5 9-4.3-1.1-7.5-4.7-7.5-9V6z"/><path d="m8.8 12 2.3 2.3 4.2-4.6"/>',
+    "Customer accounts": '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-6 6.5-6s5.9 2.4 6.5 6"/>'
+                         '<path d="M16 4.7a3.5 3.5 0 0 1 0 6.6"/><path d="M18 14.4c1.9.8 3.2 2.8 3.5 5.6"/>',
+}
+# Colour of each run status (the status itself is shown exactly as stored)
+RUN_STATUS_COLOR = {
+    "RUNNING": "info",
+    "DONE": "ok",
+    "PASS": "ok",
+    "Done with Failures": "bad",
+    "FAIL": "bad",
+    "ERR": "bad",
+}
+CATEGORY_OPTIONS = [("REG", "Regression"), ("DATA", "Data checks"), ("CUSTOM", "Custom")]
+ENV_OPTIONS = [("PROD", "Production (www)"), ("CERT", "Cert"), ("STAGE", "Stage"), ("TEST", "Test"), ("NOENV", "None")]
+LOG_TYPE_DISPLAY = {"test_case": "Step", "heartbeat": "Progress", "update": "Update", "controller": "Controller"}
+PROFILE_STATUS = {
+    0: ("Available", "ok"),
+    1: ("In use", "info"),
+    -1: ("Expires soon", "warn"),
+    -2: ("Expired", "bad"),
+}
+
+
+def load_app_font(app: QtWidgets.QApplication) -> str:
+    """Use the bundled Inter font (assets/fonts), or Segoe UI if it can't be loaded. Returns the family."""
+    family = FALLBACK_FONT
+    font_id = QtGui.QFontDatabase.addApplicationFont(str(FONT_FILE))
+    if font_id >= 0:
+        families = QtGui.QFontDatabase.applicationFontFamilies(font_id)
+        if families:
+            family = families[0]
+    font = QtGui.QFont(family)
+    font.setPixelSize(BASE_FONT_PX)
+    app.setFont(font)
+    return family
+
+
+def theme_color(token: str) -> str:
+    return THEMES[CURRENT_THEME][token]
+
+
+def _theme_palette(t: dict) -> QtGui.QPalette:
+    """A full palette for the theme, so dialogs and native controls match the pages."""
+    C, R, G = QtGui.QColor, QtGui.QPalette.ColorRole, QtGui.QPalette.ColorGroup
+    pal = QtGui.QPalette()
+    colours = {
+        R.Window: t["page"], R.WindowText: t["text"], R.Base: t["surface"], R.AlternateBase: t["surface_alt"],
+        R.Text: t["text"], R.Button: t["btn_bg"], R.ButtonText: t["text"], R.BrightText: "#ffffff",
+        R.Highlight: t["accent"], R.HighlightedText: "#ffffff", R.PlaceholderText: t["muted"],
+        R.ToolTipBase: t["surface"], R.ToolTipText: t["text"], R.Link: t["accent"],
+        R.Light: t["surface"], R.Midlight: t["border"], R.Mid: t["btn_border"], R.Dark: t["btn_border_hover"],
+        R.Shadow: "#000000",
+    }
+    if hasattr(R, "Accent"):
+        colours[R.Accent] = t["accent"]
+    for role, value in colours.items():
+        pal.setColor(role, C(value))
+    for role in (R.Text, R.WindowText, R.ButtonText):
+        pal.setColor(G.Disabled, role, C(t["disabled_text"]))
+    return pal
+
+
+def _indicator_icons() -> dict[str, str]:
+    """White tick and dash pictures for checked boxes, written once to the temp folder (QSS needs files)."""
+    import tempfile
+
+    folder = Path(tempfile.gettempdir()) / "rtvs_controller_ui"
+    folder.mkdir(parents=True, exist_ok=True)
+    shapes = {"check_icon": '<path d="M3.5 8.5l3 3 6-7"/>', "dash_icon": '<path d="M4 8h8"/>'}
+    paths = {}
+    for key, body in shapes.items():
+        path = folder / f"{key}.svg"
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" '
+               f'stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">{body}</svg>')
+        if not path.is_file() or path.read_text(encoding="utf-8") != svg:
+            path.write_text(svg, encoding="utf-8")
+        paths[key] = path.as_posix()
+    return paths
+
+
+def app_style(font_family: str, theme: str = "light") -> str:
+    """The stylesheet for a theme, plus the font for lists and tables (the Windows 11 style gives those
+    Segoe UI 12px of its own)."""
+    t = {k: v for k, v in THEMES[theme].items() if isinstance(v, str)}
+    t.update(_indicator_icons())
+    return (APP_STYLE.substitute(t)
+            + f'QAbstractItemView, QHeaderView {{ font-family: "{font_family}"; font-size: 14px; }}\n')
+
+
+def apply_theme(app: QtWidgets.QApplication, theme: str, font_family: str) -> None:
+    """Switch the whole app to the light or dark theme (works while the app is open)."""
+    global CURRENT_THEME
+    theme = theme if theme in THEMES else "light"
+    CURRENT_THEME = theme
+    t = THEMES[theme]
+    PILL_COLORS.clear()
+    PILL_COLORS.update(t["pills"])
+    DOT_COLORS.clear()
+    DOT_COLORS.update(t["dots"])
+    hints = app.styleHints()
+    if hasattr(hints, "setColorScheme"):  # Qt 6.8+: the Windows style draws its controls light or dark
+        hints.setColorScheme(QtCore.Qt.ColorScheme.Dark if theme == "dark" else QtCore.Qt.ColorScheme.Light)
+    app.setPalette(_theme_palette(t))
+    app.setStyleSheet(app_style(font_family, theme))
+
+
+def use_light_colors(app: QtWidgets.QApplication) -> None:
+    """Kept for older callers: light theme colours, whatever mode Windows is in."""
+    hints = app.styleHints()
+    if hasattr(hints, "setColorScheme"):
+        hints.setColorScheme(QtCore.Qt.ColorScheme.Light)
+    app.setPalette(_theme_palette(THEMES["light"]))
+
+
+def saved_theme() -> str:
+    value = QtCore.QSettings("Cozeva", "RTVS Controller").value("theme", "light")
+    return value if value in THEMES else "light"
+
+
+def save_theme(theme: str) -> None:
+    QtCore.QSettings("Cozeva", "RTVS Controller").setValue("theme", theme)
+
+
+def color_title_bar(window: QtWidgets.QWidget, background: str | None = None, text: str = "#ffffff") -> None:
+    """Paint the Windows title bar in the sidebar's colour. Windows 11 only; elsewhere nothing changes."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        def colorref(hex_color: str) -> ctypes.c_uint:
+            c = QtGui.QColor(hex_color)
+            return ctypes.c_uint(c.red() | (c.green() << 8) | (c.blue() << 16))
+
+        background = background or theme_color("side_bg")
+        hwnd = int(window.winId())
+        dwm = ctypes.windll.dwmapi
+        for attribute, value in ((35, colorref(background)), (36, colorref(text))):  # caption, caption text
+            dwm.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value))
+    except Exception:
+        pass
+
+
+def ui_label(text: str = "", name: str | None = None, wrap: bool = False) -> QtWidgets.QLabel:
+    lab = QtWidgets.QLabel(text)
+    if name:
+        lab.setObjectName(name)
+    lab.setWordWrap(wrap)
+    return lab
+
+
+def ui_primary(text: str) -> QtWidgets.QPushButton:
+    btn = QtWidgets.QPushButton(text)
+    btn.setObjectName("primary")
+    btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+    return btn
+
+
+def ui_card(title: str | None = None) -> tuple[QtWidgets.QFrame, QtWidgets.QVBoxLayout]:
+    """A white box with an optional section title; returns (box, its layout)."""
+    card = QtWidgets.QFrame()
+    card.setObjectName("card")
+    lay = QtWidgets.QVBoxLayout(card)
+    lay.setContentsMargins(22, 18, 22, 20)
+    lay.setSpacing(14)
+    if title:
+        lay.addWidget(ui_label(title, "sectionTitle"))
+    return card, lay
+
+
+def ui_page_header(title: str, subtitle: str) -> QtWidgets.QWidget:
+    w = QtWidgets.QWidget()
+    lay = QtWidgets.QVBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 4)
+    lay.setSpacing(4)
+    lay.addWidget(ui_label(title, "pageTitle"))
+    lay.addWidget(ui_label(subtitle, "muted", wrap=True))
+    return w
+
+
+def ui_page(max_width: int | None = None, scroll: bool = True) -> tuple[QtWidgets.QWidget, QtWidgets.QVBoxLayout]:
+    """A page for the stack: returns (page widget, layout to fill). Long pages scroll."""
+    body = QtWidgets.QWidget()
+    body.setObjectName("pageBody")
+    outer = QtWidgets.QHBoxLayout(body)
+    outer.setContentsMargins(36, 30, 36, 30)
+    content = QtWidgets.QWidget()
+    if max_width:
+        content.setMaximumWidth(max_width)
+    lay = QtWidgets.QVBoxLayout(content)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(16)
+    outer.addWidget(content, 1)
+    if max_width:
+        outer.addStretch(0)
+    if not scroll:
+        return body, lay
+    area = QtWidgets.QScrollArea()
+    area.setObjectName("pageScroll")
+    area.setWidgetResizable(True)
+    area.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+    area.setWidget(body)
+    return area, lay
+
+
+def ui_set_pill(label: QtWidgets.QLabel, kind: str, text: str) -> None:
+    bg, fg = PILL_COLORS[kind]
+    label.setText(f"●  {text}")
+    label.setStyleSheet(f"background: {bg}; color: {fg}; border-radius: 11px; padding: 3px 14px; "
+                        f"font-size: 12.5px; font-weight: 600;")
+    label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Fixed, QtWidgets.QSizePolicy.Policy.Fixed)
+
+
+class ElidedLabel(QtWidgets.QLabel):
+    """One line of text that ends in … when it doesn't fit; the full text is in the tooltip."""
+
+    def __init__(self, text: str = "", name: str | None = None):
+        super().__init__(text)
+        if name:
+            self.setObjectName(name)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(120)
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
+        super().setText(text)
+        self.setToolTip(text)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt name)
+        p = QtGui.QPainter(self)
+        rect = self.contentsRect()
+        shown = self.fontMetrics().elidedText(self.text(), QtCore.Qt.TextElideMode.ElideMiddle, rect.width())
+        p.setPen(self.palette().color(QtGui.QPalette.ColorRole.WindowText))
+        p.drawText(rect, int(self.alignment()), shown)
+
+
+def _pixmap(size: int) -> QtGui.QPixmap:
+    """A transparent pixmap drawn at the screen's scale, so it stays sharp."""
+    screen = QtGui.QGuiApplication.primaryScreen()
+    dpr = screen.devicePixelRatio() if screen else 1.0
+    pm = QtGui.QPixmap(int(size * dpr), int(size * dpr))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(QtCore.Qt.GlobalColor.transparent)
+    return pm
+
+
+def ui_svg_icon(body: str, color: str, selected_color: str, size: int = 20) -> QtGui.QIcon:
+    """A line icon from SVG paths, in one colour normally and another when its item is selected."""
+    from PySide6 import QtSvg
+
+    icon = QtGui.QIcon()
+    for mode, col in ((QtGui.QIcon.Mode.Normal, color), (QtGui.QIcon.Mode.Selected, selected_color)):
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{col}" '
+               f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{body}</svg>')
+        renderer = QtSvg.QSvgRenderer(QtCore.QByteArray(svg.encode()))
+        pm = _pixmap(size)
+        p = QtGui.QPainter(pm)
+        renderer.render(p, QtCore.QRectF(0, 0, size, size))
+        p.end()
+        icon.addPixmap(pm, mode)
+    return icon
+
+
+def ui_dot_icon(kind: str, size: int = 10) -> QtGui.QIcon:
+    pm = _pixmap(size)
+    p = QtGui.QPainter(pm)
+    p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    p.setPen(QtCore.Qt.PenStyle.NoPen)
+    p.setBrush(QtGui.QColor(DOT_COLORS[kind]))
+    p.drawEllipse(QtCore.QRectF(1, 1, size - 2, size - 2))
+    p.end()
+    return QtGui.QIcon(pm)
+
+
+def ui_avatar(name: str, size: int = 38) -> QtGui.QPixmap:
+    """A round badge with the user's initials."""
+    parts = [x for x in re.split(r"[^A-Za-z0-9]+", name or "") if x]
+    initials = "".join(x[0] for x in parts[:2]).upper() or "?"
+    pm = _pixmap(size)
+    p = QtGui.QPainter(pm)
+    p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    p.setPen(QtCore.Qt.PenStyle.NoPen)
+    p.setBrush(QtGui.QColor(theme_color("accent")))
+    p.drawEllipse(QtCore.QRectF(0, 0, size, size))
+    font = QtGui.QFont(QtWidgets.QApplication.font())
+    font.setPixelSize(int(size * 0.38))
+    font.setBold(True)
+    p.setFont(font)
+    p.setPen(QtGui.QColor("#ffffff"))
+    p.drawText(QtCore.QRectF(0, 0, size, size), QtCore.Qt.AlignmentFlag.AlignCenter, initials)
+    p.end()
+    return pm
+
+
+def ui_divider() -> QtWidgets.QFrame:
+    line = QtWidgets.QFrame()
+    line.setObjectName("divider")
+    return line
+
+
+def ui_table(view: QtWidgets.QTableView) -> QtWidgets.QTableView:
+    view.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+    view.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
+    view.horizontalHeader().setStretchLastSection(True)
+    view.verticalHeader().setVisible(False)
+    view.setAlternatingRowColors(True)
+    view.setWordWrap(False)
+    view.setTextElideMode(QtCore.Qt.TextElideMode.ElideMiddle)
+    view.setShowGrid(False)
+    view.verticalHeader().setDefaultSectionSize(32)
+    view.horizontalHeader().setDefaultAlignment(QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter)
+    view.horizontalHeader().setHighlightSections(False)
+    return view
+
+
+def ui_fit_columns(view: QtWidgets.QTableView, max_width: int = 420) -> None:
+    """Size columns to their text, but no column wider than max_width (long text is cut with …)."""
+    view.resizeColumnsToContents()
+    model = view.model()
+    last = model.columnCount() - 1 if model else -1
+    for col in range(last):
+        if view.columnWidth(col) > max_width:
+            view.setColumnWidth(col, max_width)
+
+
+def ui_plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
 HCC_ENV_KEYS = (
     "RTVS_HCC_YEAR",
     "RTVS_HCC_MEASURES",
@@ -237,195 +694,288 @@ class ClickAnywhereCheckListWidget(QtWidgets.QListWidget):
         super().mouseReleaseEvent(event)
 
 
-class StartTestDialog(QtWidgets.QDialog):
+class RunTestForm(QtWidgets.QWidget):
     """
-    Secondary window to gather run config and lane options.
+    The "Run a test" page: what to test, where, who to test as, and advanced lane options.
+    get_config() returns the same run configuration the old Start New Test dialog did.
     """
-    def __init__(self, parent: QtWidgets.QWidget, db: RTVSDB):
-        super().__init__(parent)
-        self.setWindowTitle("Start New Test")
-        self.resize(900, 600)
+    LABEL_WIDTH = 150
 
-        self._db = db
+    def __init__(self, parent: QtWidgets.QWidget, db_getter):
+        super().__init__(parent)
+        self._db_getter = db_getter
         self._hcc_mode = False
 
         root = QtWidgets.QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(16)
+        root.addWidget(ui_page_header(
+            "Run a test", "Choose what to test, where, and which users to test as. Then click Start test."))
 
-        # --- Basic run config ---
-        grid = QtWidgets.QGridLayout()
-        grid.setHorizontalSpacing(16)
-        grid.setVerticalSpacing(10)
-
-        # Widgets
-        self.prefix_input = QtWidgets.QLineEdit("RTVS")
-
-        self.category_combo = QtWidgets.QComboBox()
-        self.category_combo.addItems(["REG", "DATA", "CUSTOM"])
-
-        self.env_combo = QtWidgets.QComboBox()
-        self.env_combo.addItems(["PROD", "CERT", "STAGE", "TEST", "NOENV"])
+        # --- 1. What to test ---
+        card, lay = ui_card("1. What to test")
+        self.category_group = QtWidgets.QButtonGroup(self)
+        cat_row = QtWidgets.QHBoxLayout()
+        cat_row.setSpacing(18)
+        cat_row.addWidget(self._row_label("Test type"))
+        for value, text in CATEGORY_OPTIONS:
+            rb = QtWidgets.QRadioButton(text)
+            rb.setProperty("value", value)
+            rb.setChecked(value == "REG")
+            self.category_group.addButton(rb)
+            cat_row.addWidget(rb)
+        cat_row.addStretch(1)
+        lay.addLayout(cat_row)
 
         self.marker_combo = QtWidgets.QComboBox()
         self.marker_combo.setEditable(False)
+        self.marker_combo.setMinimumWidth(500)
+        self.package_desc_input = ui_label("", "muted", wrap=True)  # the selected package's description
+        pkg_col = QtWidgets.QVBoxLayout()
+        pkg_col.setSpacing(4)
+        pkg_col.addWidget(self.marker_combo, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+        pkg_col.addWidget(self.package_desc_input)
+        pkg_row = QtWidgets.QHBoxLayout()
+        pkg_row.setSpacing(18)
+        pkg_row.addWidget(self._row_label("Test package"), 0, QtCore.Qt.AlignmentFlag.AlignTop)
+        pkg_row.addLayout(pkg_col, 1)
+        lay.addLayout(pkg_row)
+        root.addWidget(card)
 
-        self.headless_chk = QtWidgets.QCheckBox("Headless")
-        self.headless_chk.setChecked(False)
+        # --- 2. Where to test ---
+        card, lay = ui_card("2. Where to test")
+        self.env_group = QtWidgets.QButtonGroup(self)
+        env_row = QtWidgets.QHBoxLayout()
+        env_row.setSpacing(18)
+        env_row.addWidget(self._row_label("Environment"))
+        for value, text in ENV_OPTIONS:
+            rb = QtWidgets.QRadioButton(text)
+            rb.setProperty("value", value)
+            rb.setChecked(value == "PROD")
+            self.env_group.addButton(rb)
+            env_row.addWidget(rb)
+        env_row.addStretch(1)
+        lay.addLayout(env_row)
+        root.addWidget(card)
 
-        self.package_desc_input = QtWidgets.QLineEdit()
-        self.package_desc_input.setReadOnly(True)
-        self.package_desc_input.setPlaceholderText("Select a test package to see its description")
-
-        # Signals (connect after widgets exist; initial marker load at end of __init__)
-        self.category_combo.currentTextChanged.connect(self.on_category_changed)
-        self.marker_combo.currentTextChanged.connect(self.on_marker_changed)
-
-        # Helper to make "Label + Widget" as a mini horizontal row
-        def labeled_row(label_text: str, widget: QtWidgets.QWidget) -> QtWidgets.QWidget:
-            w = QtWidgets.QWidget()
-            lay = QtWidgets.QHBoxLayout(w)
-            lay.setContentsMargins(0, 0, 0, 0)
-            lay.setSpacing(8)
-            lab = QtWidgets.QLabel(label_text)
-            lab.setMinimumWidth(110)  # keeps labels aligned
-            lay.addWidget(lab)
-            lay.addWidget(widget, 1)
-            return w
-
-        # Row 1: Prefix, Category
-        grid.addWidget(labeled_row("Prefix:", self.prefix_input), 0, 0, 1, 1)
-        grid.addWidget(labeled_row("Category:", self.category_combo), 0, 1, 1, 1)
-
-        # Row 2: Env, Marker, Headless
-        grid.addWidget(labeled_row("Env (TEST_ENV):", self.env_combo), 1, 0, 1, 1)
-        grid.addWidget(labeled_row("Marker (pytest -m):", self.marker_combo), 1, 1, 1, 1)
-
-        # Headless as a small standalone checkbox aligned nicely
-        headless_wrap = QtWidgets.QWidget()
-        headless_lay = QtWidgets.QHBoxLayout(headless_wrap)
-        headless_lay.setContentsMargins(0, 0, 0, 0)
-        headless_lay.addStretch(1)
-        headless_lay.addWidget(self.headless_chk)
-        grid.addWidget(headless_wrap, 1, 2, 1, 1)
-
-        # Row 3: Description full width
-        grid.addWidget(labeled_row("Description:", self.package_desc_input), 2, 0, 1, 3)
-
-        # Make column 0/1 stretch, column 2 minimal
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        grid.setColumnStretch(2, 0)
-
-        root.addLayout(grid)
-
-        # --- Selection panes ---
+        # --- 3. Who to test as ---
+        card, lay = ui_card("3. Who to test as")
         panes = QtWidgets.QHBoxLayout()
-
-        self.clients_list = self._make_check_list("Clients (from customers table)")
-        self.roles_list = self._make_check_list("Roles (from customer_accounts table)", with_select_all=True)
+        panes.setSpacing(14)
+        self.clients_list = self._make_check_list("Customers")
+        self.roles_list = self._make_check_list("User roles")
         self.browsers_list = self._make_check_list("Browsers")
+        # HCC V28 always runs as Cozeva Support: shown in place of the roles list
+        self.hcc_role_box = QtWidgets.QWidget()
+        hcc_role_outer = QtWidgets.QVBoxLayout(self.hcc_role_box)
+        hcc_role_outer.setContentsMargins(0, 0, 0, 0)
+        hcc_role_outer.setSpacing(8)
+        hcc_role_outer.addWidget(ui_label("User role", "fieldTitle"))
+        hcc_role_info = QtWidgets.QFrame()
+        hcc_role_info.setObjectName("infoBox")
+        hcc_role_lay = QtWidgets.QVBoxLayout(hcc_role_info)
+        hcc_role_lay.setContentsMargins(14, 12, 14, 12)
+        hcc_role_lay.addWidget(ui_label("Cozeva Support", "rowTitle"))
+        hcc_role_lay.addWidget(ui_label("HCC V28 checks always run as Cozeva Support.", "small", wrap=True))
+        hcc_role_lay.addStretch(1)
+        hcc_role_outer.addWidget(hcc_role_info, 1)
+        self.hcc_role_box.setVisible(False)
+        panes.addWidget(self.clients_list["group"], 1)
+        panes.addWidget(self.roles_list["group"], 1)
+        panes.addWidget(self.hcc_role_box, 1)
+        panes.addWidget(self.browsers_list["group"], 1)
+        lay.addLayout(panes)
+        root.addWidget(card)
 
-        panes.addWidget(self.clients_list["group"])
-        panes.addWidget(self.roles_list["group"])
-        panes.addWidget(self.browsers_list["group"])
-        root.addLayout(panes)
-
-        # Manual fallback inputs (comma separated) in ONE row — reused for HCC params when marker is HCC V28
-        self.manual_clients = QtWidgets.QLineEdit()
-        self.manual_clients.setPlaceholderText("e.g. 1000,1500")
-
-        self.manual_roles = QtWidgets.QLineEdit()
-        self.manual_roles.setPlaceholderText("e.g. cs,regional_support")
-
-        self.manual_browsers = QtWidgets.QLineEdit()
-        self.manual_browsers.setPlaceholderText("e.g. chrome,firefox")
-
-        self.manual_clients_label = QtWidgets.QLabel("Manual clients:")
-        self.manual_clients_label.setMinimumWidth(110)
-        self.manual_roles_label = QtWidgets.QLabel("Manual roles:")
-        self.manual_roles_label.setMinimumWidth(110)
-        self.manual_browsers_label = QtWidgets.QLabel("Manual browsers:")
-        self.manual_browsers_label.setMinimumWidth(110)
-
-        self.patient_dashboard_chk = QtWidgets.QCheckBox("Patient Dashboard check")
-        self.patient_dashboard_chk.setChecked(False)
+        # --- 4. HCC V28 settings (only for the HCC V28 package) ---
+        self.hcc_card, lay = ui_card("4. HCC V28 settings")
+        hcc_row = QtWidgets.QHBoxLayout()
+        hcc_row.setSpacing(16)
+        self.measures_list = self._make_check_list("Measures to check", with_select_all=True)
+        self.measures_list["select_row"].setVisible(True)
+        hcc_row.addWidget(self.measures_list["group"], 1)
+        hcc_form = QtWidgets.QFormLayout()
+        hcc_form.setHorizontalSpacing(14)
+        hcc_form.setVerticalSpacing(10)
+        self.hcc_year = QtWidgets.QLineEdit("2026")
+        self.hcc_provider_count = QtWidgets.QLineEdit("5")
+        self.hcc_patient_count = QtWidgets.QLineEdit("2")
+        for field in (self.hcc_year, self.hcc_provider_count, self.hcc_patient_count):
+            field.setValidator(QtGui.QIntValidator(0, 999999, field))
+            field.setMaximumWidth(140)
+        hcc_form.addRow("Measurement year", self.hcc_year)
+        hcc_form.addRow("Providers to check", self.hcc_provider_count)
+        hcc_form.addRow("Patients per provider", self.hcc_patient_count)
+        self.patient_dashboard_chk = QtWidgets.QCheckBox("Also check each patient's dashboard")
         self.patient_dashboard_chk.setToolTip("Maps to RTVS_HCC_PATIENT_DASHBOARD (Yes when checked, No when unchecked)")
-        self.patient_dashboard_chk.setVisible(False)
+        hcc_form.addRow(self.patient_dashboard_chk)
+        hcc_row.addLayout(hcc_form, 1)
+        lay.addLayout(hcc_row)
+        self.hcc_card.setVisible(False)
+        root.addWidget(self.hcc_card)
 
-        def labeled_field(label: QtWidgets.QLabel, widget: QtWidgets.QWidget) -> QtWidgets.QWidget:
-            w = QtWidgets.QWidget()
-            lay = QtWidgets.QHBoxLayout(w)
-            lay.setContentsMargins(0, 0, 0, 0)
-            lay.setSpacing(8)
-            lay.addWidget(label)
-            lay.addWidget(widget, 1)
-            return w
+        # --- Advanced options (closed by default) ---
+        card, lay = ui_card()
+        head = QtWidgets.QHBoxLayout()
+        head.setSpacing(10)
+        self.advanced_btn = QtWidgets.QToolButton()
+        self.advanced_btn.setObjectName("disclosure")
+        self.advanced_btn.setText("Advanced options")
+        self.advanced_btn.setCheckable(True)
+        self.advanced_btn.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.advanced_btn.setArrowType(QtCore.Qt.ArrowType.RightArrow)
+        self.advanced_btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        head.addWidget(self.advanced_btn)
+        head.addWidget(ui_label("run name, hidden browser, typing values in, running in parallel", "small"))
+        head.addStretch(1)
+        lay.addLayout(head)
 
+        self.advanced_box = QtWidgets.QWidget()
+        adv = QtWidgets.QGridLayout(self.advanced_box)
+        adv.setContentsMargins(0, 4, 0, 0)
+        adv.setHorizontalSpacing(18)
+        adv.setVerticalSpacing(14)
+        adv.setColumnMinimumWidth(0, 230)
+        adv.setColumnStretch(1, 1)
+
+        self.prefix_input = QtWidgets.QLineEdit("RTVS")
+        self.prefix_input.setMaximumWidth(160)
+        prefix_row = QtWidgets.QHBoxLayout()
+        prefix_row.setSpacing(12)
+        prefix_row.addWidget(self.prefix_input)
+        prefix_row.addWidget(ui_label("Run IDs start with this, e.g. RTVS_…", "small"))
+        prefix_row.addStretch(1)
+        adv.addWidget(ui_label("Run name starts with"), 0, 0)
+        adv.addLayout(prefix_row, 0, 1)
+
+        self.headless_chk = QtWidgets.QCheckBox("Run without showing the browser (headless)")
+        adv.addWidget(ui_label("Browser window"), 1, 0)
+        adv.addWidget(self.headless_chk, 1, 1)
+
+        # Typed values: used when nothing is ticked in that list
+        self.manual_clients = QtWidgets.QLineEdit()
+        self.manual_clients.setPlaceholderText("Customer IDs, e.g. 1000,1500")
+        self.manual_roles = QtWidgets.QLineEdit()
+        self.manual_roles.setPlaceholderText("Roles, e.g. cs,regional_support")
+        self.manual_browsers = QtWidgets.QLineEdit()
+        self.manual_browsers.setPlaceholderText("Browsers, e.g. chrome,firefox")
+        self.manual_label = ui_label("Type values instead")
+        self.manual_box = QtWidgets.QWidget()
+        manual_lay = QtWidgets.QVBoxLayout(self.manual_box)
+        manual_lay.setContentsMargins(0, 0, 0, 0)
+        manual_lay.setSpacing(6)
+        manual_lay.addWidget(ui_label(
+            "Used only when nothing is ticked in that list above. Separate values with commas.", "small", wrap=True))
         manual_row = QtWidgets.QHBoxLayout()
-        manual_row.setContentsMargins(0, 0, 0, 0)
-        manual_row.setSpacing(16)
+        manual_row.setSpacing(8)
+        for field in (self.manual_clients, self.manual_roles, self.manual_browsers):
+            manual_row.addWidget(field, 1)
+        manual_lay.addLayout(manual_row)
+        adv.addWidget(self.manual_label, 2, 0, QtCore.Qt.AlignmentFlag.AlignTop)
+        adv.addWidget(self.manual_box, 2, 1)
 
-        manual_row.addWidget(labeled_field(self.manual_clients_label, self.manual_clients), 2)
-        manual_row.addWidget(labeled_field(self.manual_roles_label, self.manual_roles), 2)
-        manual_row.addWidget(labeled_field(self.manual_browsers_label, self.manual_browsers), 1)
-        manual_row.addWidget(self.patient_dashboard_chk, 0)
-
-        root.addLayout(manual_row)
-
-        # --- Parallelization options ---
-        opts = QtWidgets.QGroupBox("Lane execution options")
-
-        opts_layout = QtWidgets.QVBoxLayout(opts)
-        opts_layout.setContentsMargins(12, 10, 12, 10)
-        opts_layout.setSpacing(10)
-
-        self.mp_clients_chk = QtWidgets.QCheckBox("Parallelize by clients")
-        self.mp_roles_chk = QtWidgets.QCheckBox("Parallelize by roles")
-        self.mp_browsers_chk = QtWidgets.QCheckBox("Parallelize by browsers")
-
+        self.mp_clients_chk = QtWidgets.QCheckBox("One lane per customer")
+        self.mp_roles_chk = QtWidgets.QCheckBox("One lane per role")
+        self.mp_browsers_chk = QtWidgets.QCheckBox("One lane per browser")
         self.max_parallel_spin = QtWidgets.QSpinBox()
         self.max_parallel_spin.setMinimum(1)
         self.max_parallel_spin.setMaximum(64)
         self.max_parallel_spin.setValue(5)
-
-        # 1) Checkboxes in ONE row
+        par_box = QtWidgets.QVBoxLayout()
+        par_box.setSpacing(8)
+        par_box.addWidget(ui_label(
+            "Split the run into separate browser windows (lanes) that run at the same time.", "small", wrap=True))
         chk_row = QtWidgets.QHBoxLayout()
-        chk_row.setContentsMargins(0, 0, 0, 0)
         chk_row.setSpacing(18)
-
-        chk_row.addWidget(self.mp_clients_chk)
-        chk_row.addWidget(self.mp_roles_chk)
-        chk_row.addWidget(self.mp_browsers_chk)
+        for chk in (self.mp_clients_chk, self.mp_roles_chk, self.mp_browsers_chk):
+            chk_row.addWidget(chk)
         chk_row.addStretch(1)
+        par_box.addLayout(chk_row)
+        max_row = QtWidgets.QHBoxLayout()
+        max_row.addWidget(ui_label("At most"))
+        max_row.addWidget(self.max_parallel_spin)
+        max_row.addWidget(ui_label("lanes at once"))
+        max_row.addStretch(1)
+        par_box.addLayout(max_row)
+        adv.addWidget(ui_label("Run in parallel"), 3, 0, QtCore.Qt.AlignmentFlag.AlignTop)
+        adv.addLayout(par_box, 3, 1)
 
-        opts_layout.addLayout(chk_row)
+        self.advanced_box.setVisible(False)
+        lay.addWidget(self.advanced_box)
+        root.addWidget(card)
+        self.advanced_btn.toggled.connect(self._on_advanced_toggled)
 
-        # 2) Max-parallel row
-        opts_layout.addWidget(labeled_row("Max parallel lanes:", self.max_parallel_spin))
+        # --- Summary + Start ---
+        foot = QtWidgets.QHBoxLayout()
+        foot.setSpacing(12)
+        self.summary_label = ui_label("", wrap=True)
+        self.start_btn = ui_primary("Start test")
+        self.start_btn.setMinimumHeight(40)
+        foot.addWidget(self.summary_label, 1)
+        foot.addWidget(self.start_btn)
+        root.addLayout(foot)
+        root.addStretch(1)
 
-        root.addWidget(opts)
-
-        # Buttons
-        btns = QtWidgets.QHBoxLayout()
-        self.start_btn = QtWidgets.QPushButton("Start Test")
-        self.cancel_btn = QtWidgets.QPushButton("Cancel")
-        self.start_btn.clicked.connect(self.accept)
-        self.cancel_btn.clicked.connect(self.reject)
-        btns.addStretch(1)
-        btns.addWidget(self.start_btn)
-        btns.addWidget(self.cancel_btn)
-        root.addLayout(btns)
+        # Signals
+        self.category_group.buttonToggled.connect(self._on_category_toggled)
+        self.marker_combo.currentIndexChanged.connect(self.on_marker_changed)
+        self.env_group.buttonToggled.connect(lambda *_: self._update_summary())
+        for pane in (self.clients_list, self.roles_list, self.browsers_list):
+            pane["list"].itemChanged.connect(lambda *_: self._update_summary())
+        for field in (self.manual_clients, self.manual_roles, self.manual_browsers):
+            field.textChanged.connect(lambda *_: self._update_summary())
 
         # Populate lists
         self._populate_clients()
         self._populate_roles()
         self._populate_browsers()
+        self._populate_measures()
 
-        # Initial marker population (after HCC/manual widgets exist)
-        self.on_category_changed(self.category_combo.currentText())
+        # Initial package list (after HCC/manual widgets exist)
+        self.on_category_changed(self.category())
+
+    @property
+    def _db(self) -> RTVSDB:
+        return self._db_getter()
+
+    def _row_label(self, text: str) -> QtWidgets.QLabel:
+        lab = ui_label(text)
+        lab.setFixedWidth(self.LABEL_WIDTH)
+        return lab
+
+    def category(self) -> str:
+        btn = self.category_group.checkedButton()
+        return str(btn.property("value")) if btn else "REG"
+
+    def env(self) -> str:
+        btn = self.env_group.checkedButton()
+        return str(btn.property("value")) if btn else "PROD"
+
+    def _on_category_toggled(self, button: QtWidgets.QAbstractButton, checked: bool) -> None:
+        if checked:
+            self.on_category_changed(str(button.property("value")))
+
+    def _on_advanced_toggled(self, opened: bool) -> None:
+        self.advanced_box.setVisible(opened)
+        self.advanced_btn.setArrowType(QtCore.Qt.ArrowType.DownArrow if opened else QtCore.Qt.ArrowType.RightArrow)
+
+    def reload_lists(self) -> None:
+        """Re-read customers, roles and packages from the database, keeping what is ticked and selected."""
+        self._populate_clients()
+        self._populate_roles()
+        current = self.marker_combo.currentData()
+        self.on_category_changed(self.category())
+        if current:
+            idx = self.marker_combo.findData(current)
+            if idx >= 0:
+                self.marker_combo.setCurrentIndex(idx)
 
     def _make_check_list(self, title: str, *, with_select_all: bool = False) -> dict:
-        group = QtWidgets.QGroupBox(title)
+        group = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(group)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        layout.addWidget(ui_label(title, "fieldTitle"))
 
         select_row_widget = None
         select_all_chk = None
@@ -436,7 +986,7 @@ class StartTestDialog(QtWidgets.QDialog):
             select_row.setSpacing(8)
 
             select_all_chk = QtWidgets.QCheckBox("Select all")
-            deselect_all_chk = QtWidgets.QCheckBox("Deselect all")
+            deselect_all_chk = QtWidgets.QCheckBox("Clear all")
             select_all_chk.setToolTip("Check every item in this list")
             deselect_all_chk.setToolTip("Uncheck every item in this list")
 
@@ -447,6 +997,10 @@ class StartTestDialog(QtWidgets.QDialog):
             select_row_widget.setVisible(False)
 
         lw = ClickAnywhereCheckListWidget()
+        lw.setObjectName("checkList")
+        lw.setMinimumHeight(190)
+        lw.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        lw.setTextElideMode(QtCore.Qt.TextElideMode.ElideRight)
         layout.addWidget(lw)
 
         result = {
@@ -458,9 +1012,9 @@ class StartTestDialog(QtWidgets.QDialog):
 
         if with_select_all and select_all_chk is not None:
             def _sync_controls() -> None:
-                """Keep 'Select all'/'Deselect all' in step with the list.
+                """Keep 'Select all'/'Clear all' in step with the list.
 
-                'Deselect all' is only clickable when at least one item is
+                'Clear all' is only clickable when at least one item is
                 checked; 'Select all' reflects whether every item is checked.
                 """
                 total = lw.count()
@@ -510,11 +1064,11 @@ class StartTestDialog(QtWidgets.QDialog):
         for i in range(lw.count()):
             lw.item(i).setCheckState(state)
 
-    def _add_check_item(self, lw: QtWidgets.QListWidget, label: str, value: str):
+    def _add_check_item(self, lw: QtWidgets.QListWidget, label: str, value: str, checked: bool = False):
         it = QtWidgets.QListWidgetItem(label)
         it.setData(QtCore.Qt.ItemDataRole.UserRole, value)
         it.setFlags(it.flags() | QtCore.Qt.ItemFlag.ItemIsUserCheckable)
-        it.setCheckState(QtCore.Qt.CheckState.Unchecked)
+        it.setCheckState(QtCore.Qt.CheckState.Checked if checked else QtCore.Qt.CheckState.Unchecked)
         lw.addItem(it)
 
     def _fetch_markers_for_category(self, category: str) -> list[str]:
@@ -531,7 +1085,7 @@ class StartTestDialog(QtWidgets.QDialog):
         return []
 
     def on_category_changed(self, category: str) -> None:
-        """Repopulate marker dropdown and select the default package."""
+        """Repopulate the package dropdown and select the default package."""
 
         markers = self._fetch_markers_for_category(category)
 
@@ -559,122 +1113,88 @@ class StartTestDialog(QtWidgets.QDialog):
 
     def on_marker_changed(self, _index: int) -> None:
         """
-        Always pull description from DB for the selected marker.
-        Swap in HCC-specific fields when HCCV28ValidationPackage is selected.
+        Always pull description from DB for the selected package.
+        Show the HCC V28 settings when HCCV28ValidationPackage is selected.
         """
         marker = self.marker_combo.currentData()  # None for sentinel
         if not marker:
             self.package_desc_input.setText("")
             self._set_hcc_mode(False)
+            self._update_summary()
             return
 
         desc = self._db.fetch_test_package_description(str(marker)) or ""
         self.package_desc_input.setText(desc)
         self._set_hcc_mode(str(marker).strip() == HCC_V28_MARKER)
+        self._update_summary()
 
     def _set_hcc_mode(self, enabled: bool) -> None:
-        """Replace roles/manual fields with HCC measure/year/count/dashboard controls (or restore)."""
+        """Show the HCC V28 settings (measures, year, counts, dashboard) in place of roles and typed values."""
         if enabled == self._hcc_mode:
             return
         self._hcc_mode = enabled
 
+        self.roles_list["group"].setVisible(not enabled)
+        self.hcc_role_box.setVisible(enabled)
+        self.hcc_card.setVisible(enabled)
+        self.manual_label.setVisible(not enabled)
+        self.manual_box.setVisible(not enabled)
+
         if enabled:
-            self.roles_list["group"].setTitle("Measures (HCC V28)")
+            # Same defaults as before each time HCC V28 is picked
             self._populate_measures()
-            self._set_measures_select_controls_visible(True)
-
-            self.manual_clients_label.setText("Measurement year:")
-            self.manual_clients.setPlaceholderText("e.g. 2026")
-            self.manual_clients.setText("2026")
-
-            self.manual_roles_label.setText("Provider count:")
-            self.manual_roles.setPlaceholderText("e.g. 5")
-            self.manual_roles.setText("5")
-
-            self.manual_browsers_label.setText("Patient count:")
-            self.manual_browsers.setPlaceholderText("e.g. 2")
-            self.manual_browsers.setText("2")
-
-            self.patient_dashboard_chk.setVisible(True)
+            self.hcc_year.setText("2026")
+            self.hcc_provider_count.setText("5")
+            self.hcc_patient_count.setText("2")
             self.patient_dashboard_chk.setChecked(False)
-
-            # HCC lanes do not parallelize by role (roles pane is measures)
+            # HCC lanes do not parallelize by role
             self.mp_roles_chk.setChecked(False)
             self.mp_roles_chk.setEnabled(False)
         else:
-            self.roles_list["group"].setTitle("Roles (from customer_accounts table)")
-            self._set_measures_select_controls_visible(False)
-            self._populate_roles()
-
-            self.manual_clients_label.setText("Manual clients:")
-            self.manual_clients.setPlaceholderText("e.g. 1000,1500")
-            self.manual_clients.clear()
-
-            self.manual_roles_label.setText("Manual roles:")
-            self.manual_roles.setPlaceholderText("e.g. cs,regional_support")
-            self.manual_roles.clear()
-
-            self.manual_browsers_label.setText("Manual browsers:")
-            self.manual_browsers.setPlaceholderText("e.g. chrome,firefox")
-            self.manual_browsers.clear()
-
-            self.patient_dashboard_chk.setVisible(False)
             self.patient_dashboard_chk.setChecked(False)
             self.mp_roles_chk.setEnabled(True)
 
-    def _set_measures_select_controls_visible(self, visible: bool) -> None:
-        select_row = self.roles_list.get("select_row")
-        if select_row is not None:
-            select_row.setVisible(visible)
-        select_all_chk = self.roles_list.get("select_all_chk")
-        deselect_all_chk = self.roles_list.get("deselect_all_chk")
-        if select_all_chk is not None:
-            select_all_chk.blockSignals(True)
-            select_all_chk.setChecked(visible)  # measures default to all selected
-            select_all_chk.blockSignals(False)
-        if deselect_all_chk is not None:
-            deselect_all_chk.blockSignals(True)
-            deselect_all_chk.setChecked(False)
-            deselect_all_chk.blockSignals(False)
-        # Refresh enabled/checked state to match the current list contents.
-        sync = self.roles_list.get("sync_controls")
-        if sync is not None:
-            sync()
-
+    def _checked_set(self, lw: QtWidgets.QListWidget) -> set[str]:
+        return set(self._checked_values(lw))
 
     def _populate_clients(self):
         lw = self.clients_list["list"]
+        keep = self._checked_set(lw)
         lw.clear()
         try:
-            rows = self._db.run_query("SELECT customer_id, customer_name FROM customers ORDER BY customer_id ASC;")
+            rows = self._db.run_query("SELECT customer_id, customer_name FROM customers;")
+            rows = sorted(rows, key=lambda r: (str(r[1] or "").strip().casefold(), str(r[0])))  # A-Z by name
             for cid, name in rows:
-                self._add_check_item(lw, f"{cid} - {name}", str(cid))
+                self._add_check_item(lw, f"{name} ({cid})", str(cid), str(cid) in keep)
         except Exception:
             pass
 
     def _populate_roles(self):
         lw = self.roles_list["list"]
+        keep = self._checked_set(lw)
         lw.clear()
         try:
             rows = self._db.run_query("SELECT DISTINCT role FROM customer_accounts ORDER BY role ASC;")
             for (role,) in rows:
-                self._add_check_item(lw, str(role), str(role))
+                self._add_check_item(lw, str(role), str(role), str(role) in keep)
         except Exception:
             pass
 
     def _populate_measures(self):
-        lw = self.roles_list["list"]
+        lw = self.measures_list["list"]
         lw.clear()
-        for measure_id, measure_name in MEASURES.items():
-            self._add_check_item(lw, f"{measure_name} [{measure_id}]", str(measure_id))
         # Default: select all measures (matches unset RTVS_HCC_MEASURES behavior)
-        self._set_list_check_state(lw, QtCore.Qt.CheckState.Checked)
+        for measure_id, measure_name in MEASURES.items():
+            self._add_check_item(lw, f"{measure_name} [{measure_id}]", str(measure_id), True)
+        sync = self.measures_list.get("sync_controls")
+        if sync is not None:
+            sync()
 
     def _populate_browsers(self):
         lw = self.browsers_list["list"]
         lw.clear()
         for b in ["chrome", "firefox", "edge"]:
-            self._add_check_item(lw, b, b)
+            self._add_check_item(lw, b.capitalize(), b)
 
     def _checked_values(self, lw: QtWidgets.QListWidget) -> list[str]:
         out: list[str] = []
@@ -687,10 +1207,33 @@ class StartTestDialog(QtWidgets.QDialog):
     def _csv(self, text: str) -> list[str]:
         return [x.strip() for x in text.split(",") if x.strip()]
 
+    def _update_summary(self) -> None:
+        """One line under the form saying what Start test will run."""
+        if not hasattr(self, "summary_label"):
+            return
+        marker = self.marker_combo.currentData()
+        if not marker:
+            self.summary_label.setText("Pick a test package to start.")
+            return
+        env_text = dict(ENV_OPTIONS).get(self.env(), self.env())
+        clients = (self._checked_values(self.clients_list["list"])
+                   or ([] if self._hcc_mode else self._csv(self.manual_clients.text())))
+        browsers = (self._checked_values(self.browsers_list["list"])
+                    or ([] if self._hcc_mode else self._csv(self.manual_browsers.text())))
+        if self._hcc_mode:
+            roles_text = "as Cozeva Support"
+            browsers = browsers or ["chrome"]
+        else:
+            roles = self._checked_values(self.roles_list["list"]) or self._csv(self.manual_roles.text())
+            roles_text = ui_plural(len(roles), "role")
+        self.summary_label.setText(
+            f"Runs <b>{marker}</b> on {env_text} for {ui_plural(len(clients), 'customer')}, "
+            f"{roles_text}, {ui_plural(len(browsers), 'browser')}.")
+
     def get_config(self) -> dict:
         marker = self.marker_combo.currentData()
         if not marker:
-            raise ValueError("Select a test package (marker).")
+            raise ValueError("Select a test package.")
         marker = str(marker).strip()
 
         clients = self._checked_values(self.clients_list["list"])
@@ -698,26 +1241,25 @@ class StartTestDialog(QtWidgets.QDialog):
         extra_env: dict[str, str] = {}
 
         if self._hcc_mode:
-            # Manual row is year / provider count / patient count in HCC mode
             if not clients:
-                raise ValueError("Select at least 1 client.")
-            measures = self._checked_values(self.roles_list["list"])
+                raise ValueError("Select at least 1 customer.")
+            measures = self._checked_values(self.measures_list["list"])
             if not measures:
                 raise ValueError("Select at least 1 HCC measure.")
 
-            year = self.manual_clients.text().strip() or "2026"
-            provider_count = self.manual_roles.text().strip() or "5"
-            patient_count = self.manual_browsers.text().strip() or "2"
+            year = self.hcc_year.text().strip() or "2026"
+            provider_count = self.hcc_provider_count.text().strip() or "5"
+            patient_count = self.hcc_patient_count.text().strip() or "2"
             try:
                 int(provider_count)
                 int(patient_count)
             except ValueError as e:
-                raise ValueError("Provider count and Patient count must be integers.") from e
+                raise ValueError("Providers to check and Patients per provider must be whole numbers.") from e
 
             if not browsers:
                 browsers = ["chrome"]
 
-            # Roles pane is measures; default execution role for HCC DATA package
+            # Default execution role for the HCC DATA package
             roles = ["Cozeva Support"]
             extra_env = {
                 "RTVS_HCC_YEAR": year,
@@ -732,16 +1274,16 @@ class StartTestDialog(QtWidgets.QDialog):
             browsers = browsers or self._csv(self.manual_browsers.text())
 
             if not clients:
-                raise ValueError("Select at least 1 client (or fill manual clients).")
+                raise ValueError("Select at least 1 customer (or type customer IDs under Advanced options).")
             if not roles:
-                raise ValueError("Select at least 1 role (or fill manual roles).")
+                raise ValueError("Select at least 1 role (or type roles under Advanced options).")
             if not browsers:
-                raise ValueError("Select at least 1 browser (or fill manual browsers).")
+                raise ValueError("Select at least 1 browser (or type browsers under Advanced options).")
 
         return {
             "prefix": self.prefix_input.text().strip() or "RTVS",
-            "category": self.category_combo.currentText().strip() or "REG",
-            "env": self.env_combo.currentText().strip() or "PROD",
+            "category": self.category() or "REG",
+            "env": self.env() or "PROD",
             "headless": self.headless_chk.isChecked(),
             "marker": marker,
             "test_package_desc": self.package_desc_input.text().strip() or None,
@@ -960,41 +1502,168 @@ class ControllerWindow(QtWidgets.QMainWindow):
         super().__init__()
         self._workers: dict[str, TestRunWorker] = {}
         self.setWindowTitle("RTVS Controller")
-        self.resize(1000, 600)
+        self.resize(1440, 900)
         self.showMaximized()
 
         self.assists: ConfigAssists | None = None
 
-        self.tabs = QtWidgets.QTabWidget()
-        self.setCentralWidget(self.tabs)
+        # Sidebar (page list + signed-in account) and the page area
+        central = QtWidgets.QWidget()
+        main_lay = QtWidgets.QHBoxLayout(central)
+        main_lay.setContentsMargins(0, 0, 0, 0)
+        main_lay.setSpacing(0)
+        self.setCentralWidget(central)
+
+        sidebar = QtWidgets.QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(280)
+        side = QtWidgets.QVBoxLayout(sidebar)
+        side.setContentsMargins(14, 22, 14, 16)
+        side.setSpacing(4)
+
+        # Logo and name
+        brand = QtWidgets.QHBoxLayout()
+        brand.setContentsMargins(8, 0, 0, 0)
+        brand.setSpacing(12)
+        logo = QtWidgets.QLabel()
+        logo_pm = QtGui.QPixmap(str(Config.RTVS_ASSETS_DIR / "CombinedCo_RTVS2_logo_cropped_textless.png"))
+        if not logo_pm.isNull():
+            dpr = self.devicePixelRatioF()
+            logo_pm = logo_pm.scaledToHeight(int(30 * dpr), QtCore.Qt.TransformationMode.SmoothTransformation)
+            logo_pm.setDevicePixelRatio(dpr)
+            logo.setPixmap(logo_pm)
+        brand.addWidget(logo, 0, QtCore.Qt.AlignmentFlag.AlignVCenter)
+        names = QtWidgets.QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(ui_label("RTVS", "appName"))
+        names.addWidget(ui_label("Release Team\nVerification Suite", "appTag"))
+        brand.addLayout(names, 1)
+        side.addLayout(brand)
+
+        side.addWidget(ui_label("MENU", "navSection"))
+        self.nav = QtWidgets.QListWidget()
+        self.nav.setObjectName("nav")
+        self.nav.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.nav.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setIconSize(QtCore.QSize(20, 20))
+        side.addWidget(self.nav, 1)
+
+        # Light / Dark theme switch
+        theme_box = QtWidgets.QFrame()
+        theme_box.setObjectName("themeSwitch")
+        theme_lay = QtWidgets.QHBoxLayout(theme_box)
+        theme_lay.setContentsMargins(4, 4, 4, 4)
+        theme_lay.setSpacing(4)
+        self.theme_buttons: dict[str, QtWidgets.QPushButton] = {}
+        theme_group = QtWidgets.QButtonGroup(self)
+        theme_group.setExclusive(True)
+        for key, text in THEME_NAMES:
+            b = QtWidgets.QPushButton(text)
+            b.setObjectName("themeBtn")
+            b.setCheckable(True)
+            b.setChecked(key == CURRENT_THEME)
+            b.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+            b.setToolTip(f"Use the {text.lower()} theme")
+            b.clicked.connect(lambda _=False, k=key: self._set_theme(k))
+            theme_group.addButton(b)
+            theme_lay.addWidget(b, 1)
+            self.theme_buttons[key] = b
+        self._paint_theme_icons()
+        side.addWidget(theme_box)
+        side.addSpacing(8)
+
+        # Signed-in account
+        account_box = QtWidgets.QFrame()
+        account_box.setObjectName("accountBox")
+        acc = QtWidgets.QHBoxLayout(account_box)
+        acc.setContentsMargins(12, 12, 12, 12)
+        acc.setSpacing(12)
+        self.account_avatar = QtWidgets.QLabel()
+        self.account_avatar.setPixmap(ui_avatar(""))
+        acc.addWidget(self.account_avatar, 0, QtCore.Qt.AlignmentFlag.AlignTop)
+        acc_text = QtWidgets.QVBoxLayout()
+        acc_text.setSpacing(2)
+        self.account_name_label = ui_label("Not signed in", "accountName")
+        acc_text.addWidget(self.account_name_label)
+        acc_text.addWidget(ui_label("Tester account", "accountHint"))
+        self.btn_account_chip = QtWidgets.QPushButton("Log in…")
+        self.btn_account_chip.setObjectName("sideLink")
+        self.btn_account_chip.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.btn_account_chip.setToolTip("Log in / update the tester account")
+        self.btn_account_chip.clicked.connect(
+            lambda: self._safe_call("Account", self._on_account_chip_clicked)
+        )
+        acc_text.addSpacing(6)
+        acc_text.addWidget(self.btn_account_chip, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+        acc.addLayout(acc_text, 1)
+        side.addWidget(account_box)
+        main_lay.addWidget(sidebar)
+
+        self.pages = QtWidgets.QStackedWidget()
+        self.pages.setObjectName("pageArea")
+        main_lay.addWidget(self.pages, 1)
 
         self.log = QtWidgets.QTextEdit()
+        self.log.setObjectName("log")
         self.log.setReadOnly(True)
-        self.log.setMinimumHeight(120)
+        self.log.setMinimumHeight(160)
+        log_font = QtGui.QFont("Consolas")
+        log_font.setPixelSize(13)
+        self.log.setFont(log_font)
         self._init_log_watermark()
-
 
         self._build_setup_tab()
 
         self._safe_call("Init ConfigAssists", self._init_assists)
 
+        self._build_run_page()
+        self._build_tests_tab()
         self._build_chrome_tab()
         self._build_customers_tab()
-        self._build_tests_tab()
 
-        self.tabs.currentChanged.connect(self._on_tab_changed)
-
-        # Auto refresh every 60s
-        # self.tests_refresh_timer = QtCore.QTimer(self)
-        # self.tests_refresh_timer.setInterval(30_000)
-        # self.tests_refresh_timer.timeout.connect(
-        #     lambda: self._safe_call("Auto refresh tests", self._refresh_tests_views))
-        # self.tests_refresh_timer.start()
+        for page, label in ((self.home_page, "Home"), (self.run_page, "Run a test"), (self.results_page, "Results"),
+                            (self.chrome_tab, "Chrome profiles"), (self.customers_page, "Customer accounts")):
+            self.pages.addWidget(page)
+            item = QtWidgets.QListWidgetItem(ui_svg_icon(NAV_ICONS[label], theme_color("side_muted"), "#ffffff"), label)
+            item.setSizeHint(QtCore.QSize(0, 42))
+            self.nav.addItem(item)
+        self.nav.currentRowChanged.connect(self._on_tab_changed)
+        self.nav.setCurrentRow(0)
 
         self.statusBar().showMessage("Ready")
 
+    # Theme
 
-    # dumb watermark idea
+    def _paint_theme_icons(self) -> None:
+        for key, b in self.theme_buttons.items():
+            b.setIcon(ui_svg_icon(THEME_ICONS[key], "#ffffff" if b.isChecked() else theme_color("side_muted"),
+                                  "#ffffff", size=16))
+            b.setIconSize(QtCore.QSize(16, 16))
+
+    def _set_theme(self, theme: str) -> None:
+        """Switch between the light and dark theme and remember the choice."""
+        app = QtWidgets.QApplication.instance()
+        if theme == CURRENT_THEME or app is None:
+            return
+        apply_theme(app, theme, app.font().family())
+        save_theme(theme)
+        color_title_bar(self)
+        self.theme_buttons[theme].setChecked(True)
+        self._paint_theme_icons()
+        for i in range(self.nav.count()):
+            item = self.nav.item(i)
+            item.setIcon(ui_svg_icon(NAV_ICONS[item.text()], theme_color("side_muted"), "#ffffff"))
+        username = (os.environ.get("CS2_RTVS_User") or "").strip()
+        self.account_avatar.setPixmap(ui_avatar(username))
+        wm = getattr(self, "_log_watermark_label", None)
+        if wm is not None and isinstance(wm.graphicsEffect(), QtWidgets.QGraphicsOpacityEffect):
+            wm.graphicsEffect().setOpacity(0.06 if theme == "light" else 0.03)
+        # Status colours in the tables and on Home come from the theme: redraw them
+        self._safe_call("Refresh runs", self._refresh_runs_table)
+        self._safe_call("Refresh profiles", self._refresh_profiles_table)
+        self._refresh_home_status()
+
+    # Watermark logo in the activity log
 
     def _init_log_watermark(self) -> None:
         # 1) Load the logo pixmap once
@@ -1015,7 +1684,7 @@ class ControllerWindow(QtWidgets.QMainWindow):
 
         # 3) Set opacity
         eff = QtWidgets.QGraphicsOpacityEffect(self._log_watermark_label)
-        eff.setOpacity(0.06)  # tweak: 0.05 to 0.15 is a nice range
+        eff.setOpacity(0.06 if CURRENT_THEME == "light" else 0.03)  # fainter on dark
         self._log_watermark_label.setGraphicsEffect(eff)
 
         # 4) Keep it updated when the viewport resizes
@@ -1120,57 +1789,128 @@ class ControllerWindow(QtWidgets.QMainWindow):
     # Setup tab
     # -------------------------
 
+    def _go(self, page: QtWidgets.QWidget) -> None:
+        """Open a page, as if it was clicked in the sidebar."""
+        self.nav.setCurrentRow(self.pages.indexOf(page))
+
     def _build_setup_tab(self):
-        tab = QtWidgets.QWidget()
-        layout = QtWidgets.QVBoxLayout(tab)
+        """Home page: is everything ready to test, plus setup actions and the activity log."""
+        self.home_page, layout = ui_page(max_width=1100)
+        layout.addWidget(ui_page_header("Home", "Check that everything below is ready, then go to Run a test."))
 
-        account_header = QtWidgets.QHBoxLayout()
-        account_header.addStretch(1)
-        self.btn_account_chip = QtWidgets.QToolButton()
-        self.btn_account_chip.setText("Login")
-        self.btn_account_chip.setToolTip("Login / update tester account")
-        self.btn_account_chip.setAutoRaise(True)
-        self.btn_account_chip.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
-        self.btn_account_chip.setStyleSheet(
-            "QToolButton { font-weight: 600; padding: 4px 10px; }"
-            "QToolButton:hover { text-decoration: underline; }"
-        )
-        self.btn_account_chip.clicked.connect(
-            lambda: self._safe_call("Account chip click", self._on_account_chip_clicked)
-        )
-        account_header.addWidget(self.btn_account_chip)
-        layout.addLayout(account_header)
+        card, lay = ui_card("Ready to test?")
+        lay.setSpacing(0)
+        self._home_rows: dict[str, tuple[QtWidgets.QLabel, QtWidgets.QLabel, QtWidgets.QPushButton]] = {}
 
-        form = QtWidgets.QFormLayout()
-        self.db_path_label = QtWidgets.QLabel("(unknown)")
-        self.assets_dir_label = QtWidgets.QLabel("(unknown)")
-        form.addRow("DB path:", self.db_path_label)
-        form.addRow("Assets dir:", self.assets_dir_label)
-        layout.addLayout(form)
+        def add_row(key: str, title: str, button_text: str, action) -> QtWidgets.QLabel:
+            if self._home_rows:
+                lay.addWidget(ui_divider())
+            row = QtWidgets.QHBoxLayout()
+            row.setContentsMargins(0, 14, 0, 14)
+            row.setSpacing(18)
+            text = QtWidgets.QVBoxLayout()
+            text.setSpacing(3)
+            text.addWidget(ui_label(title, "rowTitle"))
+            detail = ElidedLabel("", "muted")
+            text.addWidget(detail)
+            pill = ui_label("…")
+            pill.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+            pill.setMinimumWidth(170)
+            ui_set_pill(pill, "info", "Checking")
+            btn = QtWidgets.QPushButton(button_text)
+            btn.setMinimumWidth(240)
+            btn.clicked.connect(action)
+            row.addLayout(text, 1)
+            row.addWidget(pill, 0, QtCore.Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(btn, 0, QtCore.Qt.AlignmentFlag.AlignVCenter)
+            lay.addLayout(row)
+            self._home_rows[key] = (pill, detail, btn)
+            return detail
 
-        btn_row = QtWidgets.QHBoxLayout()
+        add_row("account", "Tester account", "Edit account…",
+                lambda: self._safe_call("Account", self._on_account_chip_clicked))
+        self.db_path_label = add_row("database", "Database", "Run first-time setup again",
+                                     lambda: self._safe_call("First Time Setup", self._run_setup))
+        self.db_path_label.setText("(unknown)")
+        self.db_path_label.setWordWrap(False)
+        self.db_path_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        add_row("customers", "Customer list", "Load another customer file…",
+                lambda: self._safe_call("Reload customers JSON", self._reload_customers_json))
+        add_row("profiles", "Chrome profiles", "Open Chrome profiles", lambda: self._go(self.chrome_tab))
+        layout.addWidget(card)
 
-        self.btn_first_time_setup = QtWidgets.QPushButton("First Time Setup")
-        self.btn_first_time_setup.clicked.connect(
-            lambda: self._safe_call("First Time Setup", self._run_setup)
-        )
-        btn_row.addWidget(self.btn_first_time_setup)
-
-        self.btn_reload_customers = QtWidgets.QPushButton("Reload customers JSON...")
-        self.btn_reload_customers.clicked.connect(lambda: self._safe_call("Reload customers JSON", self._reload_customers_json))
-        btn_row.addWidget(self.btn_reload_customers)
-
-        self.btn_open_assets = QtWidgets.QPushButton("Open assets folder")
+        card, lay = ui_card()
+        row = QtWidgets.QHBoxLayout()
+        text = QtWidgets.QVBoxLayout()
+        text.setSpacing(2)
+        text.addWidget(ui_label("Sample files and logos (assets folder)", "rowTitle"))
+        self.assets_dir_label = ui_label("(unknown)", "muted", wrap=True)
+        self.assets_dir_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        text.addWidget(self.assets_dir_label)
+        row.addLayout(text, 1)
+        self.btn_open_assets = QtWidgets.QPushButton("Open folder")
         self.btn_open_assets.clicked.connect(lambda: self._safe_call("Open assets folder", self._open_assets_folder))
-        btn_row.addWidget(self.btn_open_assets)
+        row.addWidget(self.btn_open_assets, 0, QtCore.Qt.AlignmentFlag.AlignTop)
+        lay.addLayout(row)
+        layout.addWidget(card)
 
-        btn_row.addStretch(1)
-        layout.addLayout(btn_row)
+        card, lay = ui_card("Activity log")
+        lay.addWidget(self.log)
+        layout.addWidget(card, 1)
 
-        layout.addWidget(QtWidgets.QLabel("Log:"))
-        layout.addWidget(self.log)
+    def _refresh_home_status(self):
+        """Update the 'Ready to test?' rows on Home from the account, database and Chrome profiles."""
+        if not hasattr(self, "_home_rows"):
+            return
+        username = (os.environ.get("CS2_RTVS_User") or "").strip()
+        pill, detail, btn = self._home_rows["account"]
+        if username:
+            ui_set_pill(pill, "ok", "Ready")
+            detail.setText(f"Tests sign in to Cozeva as {username}.")
+            btn.setText("Edit account…")
+        else:
+            ui_set_pill(pill, "warn", "Needs attention")
+            detail.setText("No tester account yet. Log in so the tests can sign in to Cozeva.")
+            btn.setText("Log in…")
 
-        self.tabs.addTab(tab, "Setup")
+        if not self.assists:
+            ui_set_pill(self._home_rows["database"][0], "bad", "Not ready")
+            return
+        ui_set_pill(self._home_rows["database"][0], "ok", "Ready")
+
+        pill, detail, _ = self._home_rows["customers"]
+        try:
+            count = int(self._db().get_total_customers_count() or 0)
+        except Exception as e:
+            count = 0
+            self._append_log(f"[WARN] Could not count customers: {e}")
+        if count:
+            ui_set_pill(pill, "ok", "Ready")
+            detail.setText(f"{ui_plural(count, 'customer')} in the list.")
+        else:
+            ui_set_pill(pill, "warn", "Needs attention")
+            detail.setText("No customers yet. Run first-time setup or load a customer file.")
+
+        pill, detail, _ = self._home_rows["profiles"]
+        try:
+            profiles = self._query_profiles()
+        except Exception as e:
+            profiles = []
+            self._append_log(f"[WARN] Could not read Chrome profiles: {e}")
+        expired = sum(1 for p in profiles if p.is_active == -2)
+        at_risk = sum(1 for p in profiles if p.is_active == -1)
+        if not profiles:
+            ui_set_pill(pill, "warn", "Needs attention")
+            detail.setText("No Chrome profiles yet. Log in to create them.")
+        elif expired:
+            ui_set_pill(pill, "bad", "Needs attention")
+            detail.setText(f"{ui_plural(expired, 'profile')} expired. Set up MFA again on the Chrome profiles page.")
+        elif at_risk:
+            ui_set_pill(pill, "warn", "Check soon")
+            detail.setText(f"MFA expires soon on {ui_plural(at_risk, 'profile')}. Set it up again before your next run.")
+        else:
+            ui_set_pill(pill, "ok", "Ready")
+            detail.setText(f"{ui_plural(len(profiles), 'profile')} ready.")
 
     def _refresh_db_path_label(self):
         if not self.assists:
@@ -1212,11 +1952,16 @@ class ControllerWindow(QtWidgets.QMainWindow):
         username = (os.environ.get("CS2_RTVS_User") or "").strip()
         if username:
             db.initialize_chrome_profiles_for_tester(username, profile_count=10)
-            self.btn_account_chip.setText(username)
+            self.account_name_label.setText(username)
+            self.account_avatar.setPixmap(ui_avatar(username))
+            self.btn_account_chip.setText("Edit account…")
             self.btn_account_chip.setToolTip("Update tester account")
         else:
-            self.btn_account_chip.setText("Login")
-            self.btn_account_chip.setToolTip("No tester account found. Click to login")
+            self.account_name_label.setText("Not signed in")
+            self.account_avatar.setPixmap(ui_avatar(""))
+            self.btn_account_chip.setText("Log in…")
+            self.btn_account_chip.setToolTip("No tester account found. Click to log in")
+        self._refresh_home_status()
 
     def _on_account_chip_clicked(self):
         self._init_assists()
@@ -1316,6 +2061,7 @@ class ControllerWindow(QtWidgets.QMainWindow):
         json_name = Path(path).name
         self._db().load_customer_json_into_db(json_path=path)
         self._append_log(f"[OK] Reloaded customers from {path}")
+        self._refresh_home_status()
 
     def _open_assets_folder(self):
         self._init_assists()
@@ -1328,62 +2074,40 @@ class ControllerWindow(QtWidgets.QMainWindow):
     # -------------------------
 
     def _build_chrome_tab(self):
-        self.chrome_tab = QtWidgets.QWidget()
-        layout = QtWidgets.QVBoxLayout(self.chrome_tab)
+        self.chrome_tab, layout = ui_page(scroll=False)
+        layout.addWidget(ui_page_header(
+            "Chrome profiles",
+            "Tests open Chrome with these saved profiles, so Cozeva doesn't ask for MFA at every login. "
+            "Select a profile, then set its MFA up again before it expires."))
 
         top_row = QtWidgets.QHBoxLayout()
+        top_row.setSpacing(8)
         self.btn_refresh_profiles = QtWidgets.QPushButton("Refresh")
         self.btn_refresh_profiles.clicked.connect(lambda: self._safe_call("Refresh profiles", self._refresh_profiles_table))
         top_row.addWidget(self.btn_refresh_profiles)
 
-        # self.btn_set_active = QtWidgets.QPushButton("Set selected active")
-        # self.btn_set_active.clicked.connect(lambda: self._safe_call("Set active", self._set_selected_profile_active))
-        # top_row.addWidget(self.btn_set_active)
-        #
-        # self.btn_set_inactive = QtWidgets.QPushButton("Set selected inactive")
-        # self.btn_set_inactive.clicked.connect(lambda: self._safe_call("Set inactive", self._set_selected_profile_inactive))
-        # top_row.addWidget(self.btn_set_inactive)
-
-        self.btn_mfa_now = QtWidgets.QPushButton("Stamp MFA time: NOW")
-        self.btn_mfa_now.clicked.connect(lambda: self._safe_call("Update MFA time now", self._stamp_mfa_now))
-        top_row.addWidget(self.btn_mfa_now)
-
-        # self.mfa_custom_input = QtWidgets.QLineEdit()
-        # self.mfa_custom_input.setPlaceholderText("Custom MFA time (YYYY-MM-DD HH:MM:SS)")
-        # self.mfa_custom_input.setMaximumWidth(240)
-        # top_row.addWidget(self.mfa_custom_input)
-        #
-        # self.btn_mfa_custom = QtWidgets.QPushButton("Stamp MFA: custom")
-        # self.btn_mfa_custom.clicked.connect(lambda: self._safe_call("Update MFA time custom", self._stamp_mfa_custom))
-        # top_row.addWidget(self.btn_mfa_custom)
-
-        # self.btn_fetch_first_inactive = QtWidgets.QPushButton("Fetch first inactive + activate")
-        # self.btn_fetch_first_inactive.clicked.connect(lambda: self._safe_call("Fetch first inactive", self._fetch_first_inactive))
-        # top_row.addWidget(self.btn_fetch_first_inactive)
-
-        # Add another button called "Configure MFA for Selected Profile" that will run a function called _configure_mfa_for_selected_profile when clicked
-        self.btn_configure_mfa = QtWidgets.QPushButton("Configure MFA for Selected Profile")
+        self.btn_configure_mfa = ui_primary("Set up MFA for selected profile…")
         self.btn_configure_mfa.clicked.connect(lambda: self._safe_call("Configure MFA for selected profile", self._configure_mfa_for_selected_profile))
         top_row.addWidget(self.btn_configure_mfa)
 
-        #commit for safety
+        self.btn_mfa_now = QtWidgets.QPushButton("Mark MFA as done now")
+        self.btn_mfa_now.setToolTip("Record that MFA was just completed on the selected profile")
+        self.btn_mfa_now.clicked.connect(lambda: self._safe_call("Update MFA time now", self._stamp_mfa_now))
+        top_row.addWidget(self.btn_mfa_now)
 
         top_row.addStretch(1)
         layout.addLayout(top_row)
 
         self.profiles_model = QtGui.QStandardItemModel(0, 6)
-        self.profiles_model.setHorizontalHeaderLabels(["ID", "Profile", "Status", "Availablity", "Active for days", "Last MFA"])
+        self.profiles_model.setHorizontalHeaderLabels(["ID", "Profile", "Used by run", "Status", "Valid for (days)", "Last MFA"])
 
-        self.profiles_view = QtWidgets.QTableView()
+        self.profiles_view = ui_table(QtWidgets.QTableView())
         self.profiles_view.setModel(self.profiles_model)
-        self.profiles_view.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
-        self.profiles_view.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
-        self.profiles_view.horizontalHeader().setStretchLastSection(True)
         self.profiles_view.setSortingEnabled(False)
+        self.profiles_view.setColumnHidden(0, True)
+        self.profiles_view.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
 
-        layout.addWidget(self.profiles_view)
-
-        self.tabs.addTab(self.chrome_tab, "Chrome Profiles")
+        layout.addWidget(self.profiles_view, 1)
 
     def _query_profiles(self) -> list[ChromeProfileRow]:
         db = self._db()
@@ -1426,27 +2150,10 @@ class ControllerWindow(QtWidgets.QMainWindow):
         self._init_assists()
         self.assists.check_mfa_expiry_status()
         profiles = self._query_profiles()
-        PROFILE_STATUS_MAP = {
-            0: "Available",
-            1: "In Use",
-            -1: "Expiry at risk",
-            -2: "Expired",
-        }
-
-        status_map = {
-            0: ("Available", "#2E7D32"),
-            1: ("In Use", "#1976D2"),
-            -1: ("Expiry at risk", "#F57C00"),
-            -2: ("Expired", "#D32F2F"),
-        }
-
-
 
         self.profiles_model.removeRows(0, self.profiles_model.rowCount())
         for p in profiles:
-            status_text, status_color = status_map.get(
-                p.is_active, (f"Unknown ({p.is_active})", "#757575")
-            )
+            status_text, kind = PROFILE_STATUS.get(p.is_active, (f"Unknown ({p.is_active})", "info"))
 
             items = [
                 QtGui.QStandardItem(str(p.id)),
@@ -1459,10 +2166,11 @@ class ControllerWindow(QtWidgets.QMainWindow):
                 QtGui.QStandardItem(utc_to_local_display(p.last_mfa_time)),
             ]
 
-            # Color the Active column based on status
-            items[3].setForeground(QtGui.QBrush(QtGui.QColor(status_color)))
+            # Color the Status column
+            items[3].setForeground(QtGui.QBrush(QtGui.QColor(PILL_COLORS[kind][1])))
+            items[3].setIcon(ui_dot_icon(kind))
 
-            # Bold the currently active profile
+            # Bold the profile in use
             if p.is_active == 1:
                 for item in items:
                     font = item.font()
@@ -1471,14 +2179,20 @@ class ControllerWindow(QtWidgets.QMainWindow):
 
             self.profiles_model.appendRow(items)
 
+        ui_fit_columns(self.profiles_view, 380)
         self._append_log(f"[OK] Loaded {len(profiles)} chrome profiles.")
+        self._refresh_home_status()
 
     def _on_tab_changed(self, index):
-        if self.tabs.widget(index) is self.chrome_tab:
-            self._safe_call(
-                "Refresh profiles",
-                self._refresh_profiles_table
-            )
+        """A sidebar page was picked: show it and refresh what it shows."""
+        self.pages.setCurrentIndex(index)
+        page = self.pages.widget(index)
+        if page is self.chrome_tab:
+            self._safe_call("Refresh profiles", self._refresh_profiles_table)
+        elif page is self.run_page:
+            self._safe_call("Reload lists", self.run_form.reload_lists)
+        elif page is self.home_page:
+            self._refresh_home_status()
 
     def _selected_profile_name(self) -> str | None:
         idxs = self.profiles_view.selectionModel().selectedRows()
@@ -1567,27 +2281,26 @@ class ControllerWindow(QtWidgets.QMainWindow):
 
     def _build_customers_tab(self):
         db = self._db()
-        tab = QtWidgets.QWidget()
-        layout = QtWidgets.QVBoxLayout(tab)
+        self.customers_page, layout = ui_page(max_width=1000, scroll=False)
+        layout.addWidget(ui_page_header(
+            "Customer accounts",
+            "The Cozeva username each test logs in with, for each customer and role. "
+            "Double-click a username to change it, then save."))
 
         top = QtWidgets.QHBoxLayout()
-
+        top.setSpacing(10)
+        top.addWidget(ui_label("Customer"))
         self.customer_name_combo = QtWidgets.QComboBox()
         self.customer_name_combo.setEditable(False)
+        self.customer_name_combo.setMinimumWidth(400)
         self.customer_name_combo.addItems(sorted(db.get_customer_names_list()))
         top.addWidget(self.customer_name_combo)
 
-
-        # self.customer_id_input = QtWidgets.QLineEdit()
-        # self.customer_id_input.setPlaceholderText("Customer ID (int)")
-        # self.customer_id_input.setMaximumWidth(200)
-        # top.addWidget(self.customer_id_input)
-
-        self.btn_load_customer = QtWidgets.QPushButton("Load")
+        self.btn_load_customer = QtWidgets.QPushButton("Show accounts")
         self.btn_load_customer.clicked.connect(lambda: self._safe_call("Load customer", self._load_customer))
         top.addWidget(self.btn_load_customer)
 
-        self.total_client_count = QtWidgets.QLabel(str(db.get_total_customers_count()))
+        self.total_client_count = ui_label(f"{ui_plural(int(db.get_total_customers_count() or 0), 'customer')} in the list", "muted")
         top.addWidget(self.total_client_count)
 
         top.addStretch(1)
@@ -1595,25 +2308,23 @@ class ControllerWindow(QtWidgets.QMainWindow):
 
         self.roles_table = QtWidgets.QTableWidget(0, 2)
         self.roles_table.setHorizontalHeaderLabels(["Role", "Username"])
-        self.roles_table.horizontalHeader().setStretchLastSection(True)
-        self.roles_table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
-        self.roles_table.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
+        ui_table(self.roles_table)
+        self.roles_table.horizontalHeader().resizeSection(0, 360)
         self.roles_table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.DoubleClicked | QtWidgets.QAbstractItemView.EditTrigger.SelectedClicked)
-        layout.addWidget(self.roles_table)
+        layout.addWidget(self.roles_table, 1)
 
         btns = QtWidgets.QHBoxLayout()
-        self.btn_update_selected_role = QtWidgets.QPushButton("Update selected role username")
+        btns.setSpacing(8)
+        self.btn_update_selected_role = QtWidgets.QPushButton("Save selected row")
         self.btn_update_selected_role.clicked.connect(lambda: self._safe_call("Update selected role", self._update_selected_role))
         btns.addWidget(self.btn_update_selected_role)
 
-        self.btn_update_all_roles = QtWidgets.QPushButton("Update all rows")
+        self.btn_update_all_roles = ui_primary("Save all rows")
         self.btn_update_all_roles.clicked.connect(lambda: self._safe_call("Update all roles", self._update_all_roles))
         btns.addWidget(self.btn_update_all_roles)
 
         btns.addStretch(1)
         layout.addLayout(btns)
-
-        self.tabs.addTab(tab, "Customers")
 
     def _load_customer(self):
         self._init_assists()
@@ -1688,69 +2399,89 @@ class ControllerWindow(QtWidgets.QMainWindow):
         if app and QtCore.QThread.currentThread() != app.thread():
             raise RuntimeError("UI touched from non-GUI thread")
 
+    def _build_run_page(self):
+        """Run a test page (was the Start New Test dialog)."""
+        self.run_page, layout = ui_page(max_width=1100)
+        self.run_form = RunTestForm(self, self._db)
+        self.run_form.start_btn.clicked.connect(lambda: self._safe_call("Start test", self._start_run_from_form))
+        layout.addWidget(self.run_form)
+
+    def _start_run_from_form(self):
+        try:
+            cfg = self.run_form.get_config()
+        except ValueError as e:
+            QtWidgets.QMessageBox.warning(self, "Can't start the test yet", str(e))
+            return
+        self._launch_run_from_config(cfg)
+        self._go(self.results_page)
+
     def _build_tests_tab(self):
-        tab = QtWidgets.QWidget()
-        layout = QtWidgets.QVBoxLayout(tab)
+        """Results page: test runs and the steps of the selected run."""
+        self.results_page, layout = ui_page(scroll=False)
 
         top_row = QtWidgets.QHBoxLayout()
+        top_row.setSpacing(8)
+        top_row.addWidget(ui_page_header(
+            "Results", "Every test run, newest first. Click a run to see its steps and open its report."), 1)
 
         self.btn_tests_refresh = QtWidgets.QPushButton("Refresh")
         self.btn_tests_refresh.clicked.connect(lambda: self._safe_call("Refresh tests", self._refresh_tests_views))
-        top_row.addWidget(self.btn_tests_refresh)
+        top_row.addWidget(self.btn_tests_refresh, 0, QtCore.Qt.AlignmentFlag.AlignBottom)
 
-        self.btn_start_new_test = QtWidgets.QPushButton("Start new test...")
-        self.btn_start_new_test.clicked.connect(lambda: self._safe_call("Start new test dialog", self._open_start_test_dialog))
-        top_row.addWidget(self.btn_start_new_test)
-
-        self.btn_export_reports_csv = QtWidgets.QPushButton("Export reports for selected run (CSV)...")
-        self.btn_export_reports_csv.clicked.connect(lambda: self._safe_call("Export reports CSV", self._export_reports_xlsx_for_selected_run))
-        top_row.addWidget(self.btn_export_reports_csv)
-
-        #push button for Export reports for selected run HTML
-        self.btn_export_reports_html = QtWidgets.QPushButton("Export reports for selected run (HTML)...")
-        self.btn_export_reports_html.clicked.connect(lambda: self._safe_call("Export reports HTML", self._export_reports_html_for_selected_run))
-        top_row.addWidget(self.btn_export_reports_html)
-
-        top_row.addStretch(1)
+        self.btn_start_new_test = ui_primary("Run a test")
+        self.btn_start_new_test.clicked.connect(lambda: self._go(self.run_page))
+        top_row.addWidget(self.btn_start_new_test, 0, QtCore.Qt.AlignmentFlag.AlignBottom)
         layout.addLayout(top_row)
 
         # Runs table (test_runs)
         self.runs_model = QtGui.QStandardItemModel(0, 8)
         self.runs_model.setHorizontalHeaderLabels([
-            "Run ID", "Status", "Failed", "Category", "Env", "Package", "Last Update", "Last Message"
+            "Run", "Result", "Failed steps", "Type", "Environment", "Package", "Last update", "Latest message"
         ])
 
-        self.runs_view = QtWidgets.QTableView()
+        self.runs_view = ui_table(QtWidgets.QTableView())
         self.runs_view.setModel(self.runs_model)
-        self.runs_view.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
-        self.runs_view.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
-        self.runs_view.horizontalHeader().setStretchLastSection(True)
         self.runs_view.setSortingEnabled(False)
-        layout.addWidget(QtWidgets.QLabel("Latest runs (test_runs):"))
-        layout.addWidget(self.runs_view)
+        self.runs_view.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
 
-        # Logs table (test_logs) for selected run
+        # Steps (test_logs) of the selected run
+        steps_card, steps_lay = ui_card()
+        head = QtWidgets.QHBoxLayout()
+        head.setSpacing(8)
+        self.steps_title = ui_label("Steps of the selected run", "sectionTitle")
+        head.addWidget(self.steps_title, 1)
+
+        self.btn_export_reports_html = QtWidgets.QPushButton("Open HTML report")
+        self.btn_export_reports_html.clicked.connect(lambda: self._safe_call("Export reports HTML", self._export_reports_html_for_selected_run))
+        head.addWidget(self.btn_export_reports_html)
+
+        self.btn_export_reports_csv = QtWidgets.QPushButton("Export to Excel")
+        self.btn_export_reports_csv.clicked.connect(lambda: self._safe_call("Export reports Excel", self._export_reports_xlsx_for_selected_run))
+        head.addWidget(self.btn_export_reports_csv)
+        steps_lay.addLayout(head)
+
         self.logs_model = QtGui.QStandardItemModel(0, 6)
         self.logs_model.setHorizontalHeaderLabels([
-            "Timestamp", "Type", "Status", "Test", "Message", "Worker"
+            "Time", "Kind", "Result", "Test", "Message", "Lane"
         ])
 
-        self.logs_view = QtWidgets.QTableView()
+        self.logs_view = ui_table(QtWidgets.QTableView())
         self.logs_view.setModel(self.logs_model)
-        self.logs_view.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
-        self.logs_view.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
-        self.logs_view.horizontalHeader().setStretchLastSection(True)
         self.logs_view.setSortingEnabled(False)
+        self.logs_view.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        steps_lay.addWidget(self.logs_view, 1)
 
-        layout.addWidget(QtWidgets.QLabel("Latest logs for selected run (test_logs):"))
-        layout.addWidget(self.logs_view)
+        split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
+        split.setChildrenCollapsible(False)
+        split.addWidget(self.runs_view)
+        split.addWidget(steps_card)
+        split.setSizes([380, 420])
+        layout.addWidget(split, 1)
 
         # When selection changes, refresh logs
         self.runs_view.selectionModel().selectionChanged.connect(
             lambda *_: self._safe_call("Refresh run logs", self._refresh_logs_for_selected_run)
         )
-
-        self.tabs.addTab(tab, "Tests")
 
         # initial load (safe)
         self._safe_call("Initial tests refresh", self._refresh_tests_views)
@@ -1836,23 +2567,22 @@ class ControllerWindow(QtWidgets.QMainWindow):
 
         self.runs_model.removeRows(0, self.runs_model.rowCount())
         for r in runs:
+            status_text, kind = r.status, RUN_STATUS_COLOR.get(r.status, "info")
             items = [
                 QtGui.QStandardItem(r.run_id),
-                QtGui.QStandardItem(r.status),
+                QtGui.QStandardItem(status_text),
                 QtGui.QStandardItem(str(r.failed_cases)),
-                QtGui.QStandardItem(r.category),
-                QtGui.QStandardItem(r.env),
+                QtGui.QStandardItem(dict(CATEGORY_OPTIONS).get(r.category, r.category)),
+                QtGui.QStandardItem(dict(ENV_OPTIONS).get(r.env, r.env)),
                 QtGui.QStandardItem(r.test_package),
                 QtGui.QStandardItem("" if r.last_update_at is None else utc_to_local_display(r.last_update_at)),
                 QtGui.QStandardItem("" if r.last_update_message is None else r.last_update_message),
             ]
 
-            # simple visual cue
-            if r.status in ("FAIL", "ERR"):
-                f = QtGui.QFont(items[0].font())
-                f.setBold(True)
-                for it in items:
-                    it.setFont(f)
+            items[1].setForeground(QtGui.QBrush(QtGui.QColor(PILL_COLORS[kind][1])))
+            items[1].setIcon(ui_dot_icon(kind))
+            items[0].setToolTip(r.run_id)
+            items[7].setToolTip(items[7].text())
 
             self.runs_model.appendRow(items)
 
@@ -1863,6 +2593,7 @@ class ControllerWindow(QtWidgets.QMainWindow):
                     self.runs_view.selectRow(row)
                     break
 
+        ui_fit_columns(self.runs_view, 380)
         self._append_log(f"[OK] Loaded {len(runs)} runs from test_runs.")
 
     def _selected_run_id(self) -> str | None:
@@ -1876,6 +2607,7 @@ class ControllerWindow(QtWidgets.QMainWindow):
         self._assert_gui_thread()
         run_id = self._selected_run_id()
         self.logs_model.removeRows(0, self.logs_model.rowCount())
+        self.steps_title.setText(f"Steps of {run_id}" if run_id else "Steps of the selected run")
         if not run_id:
             return
 
@@ -1884,13 +2616,14 @@ class ControllerWindow(QtWidgets.QMainWindow):
         for l in reversed(logs):  # show oldest at top
             items = [
                 QtGui.QStandardItem(utc_to_local_display(l.timestamp)),
-                QtGui.QStandardItem(l.type),
+                QtGui.QStandardItem(LOG_TYPE_DISPLAY.get(l.type, l.type)),
                 QtGui.QStandardItem(l.status),
                 QtGui.QStandardItem("" if l.test_name is None else l.test_name),
                 QtGui.QStandardItem("" if l.message is None else l.message),
                 QtGui.QStandardItem("" if l.worker is None else l.worker),
             ]
             self.logs_model.appendRow(items)
+        ui_fit_columns(self.logs_view, 520)
 
     def _export_reports_xlsx_for_selected_run(self):
 
@@ -2070,15 +2803,6 @@ class ControllerWindow(QtWidgets.QMainWindow):
         # QtWidgets.QMessageBox.information(self, "Export Complete", f"Reports exported to {reports_dir}.")
         # self._append_log(f"[OK] XLSX reports exported for run_id={run_id} to {reports_dir}")
 
-    def _open_start_test_dialog(self):
-        self._init_assists()
-        dlg = StartTestDialog(self, self._db())
-        if dlg.exec() != QtWidgets.QDialog.DialogCode.Accepted:
-            return
-
-        cfg = dlg.get_config()
-        self._launch_run_from_config(cfg)
-
     def _launch_run_from_config(self, cfg: dict):
         """
         1) Insert test_runs row
@@ -2186,6 +2910,8 @@ class ControllerWindow(QtWidgets.QMainWindow):
 
 def main():
     app = QtWidgets.QApplication(sys.argv)
+    family = load_app_font(app)
+    apply_theme(app, saved_theme(), family)
 
     app_icon = QtGui.QIcon(str(Config.RTVS_ASSETS_DIR / 'rtvs.ico'))
     app.setWindowIcon(app_icon)
@@ -2200,6 +2926,7 @@ def main():
 
     win = ControllerWindow()
     win.setWindowIcon(app_icon)
+    color_title_bar(win)
     win.show()
 
     splash.finish(win)

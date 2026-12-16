@@ -38,7 +38,9 @@ class TestExportDashboard:
           F_11_NN_2: Export from this run is ready on the Export Dashboard
                      (matched on Type + Export Name prefix + Customer + "Job created on":
                       request time +/- 5 s, or the next cron run for cron exports; status Success)
-          F_11_NN_3: Export CSV downloaded
+                     Not ready yet: the other cases run first, then up to 3 times: wait 10 min, reopen
+                     the dashboard and try the exports still missing (steps 2-4); then FAILED
+          F_11_NN_3: Export CSV downloaded (on an error the dashboard is reopened and it is tried once more)
           F_11_NN_4: Export CSV data matches the UI table
                      (Audit Log / Annotation: "CSV has data" - no UI comparison, the CSV must
                       contain a header and at least one data row)
@@ -232,63 +234,117 @@ class TestExportDashboard:
 
             # ================= STEPS 2 + 3 (per export) : READY ON DASHBOARD, DOWNLOAD =================
             downloaded = {}
-            if dashboard_ok:
-                export_page.clear_download_dir()
-            for key in triggered:
+            dashboard_open = dashboard_ok
+
+            def reopen_dashboard():
+                nonlocal dashboard_open
+                dashboard_open = export_page.reopen_export_dashboard(rc, config_assists)
+                return dashboard_open
+
+            def close_dashboard():
+                nonlocal dashboard_open
+                dashboard_open = False
+                try:
+                    export_page.close_dashboard_tabs()
+                except Exception:
+                    traceback.print_exc()
+
+            def try_download(key, row):
+                # (file path or None, comment)
+                try:
+                    file_path = export_page.download_row_csv(row, key)
+                except Exception as e:
+                    traceback.print_exc()
+                    return None, f"Download failed: {e}"
+                if file_path:
+                    return file_path, f"Downloaded '{export_page.last_downloaded_name}' as {file_path}"
+                return None, "Clicked download, but no CSV arrived in the download folder."
+
+            def download_export(key, row):
+                # Download; on any error reopen the dashboard, find the same export and try once more
+                file_path, comment = try_download(key, row)
+                if file_path:
+                    return file_path, comment
+                config_assists.add_log_update(
+                    f"{exports[key]['label']}: {comment} Reopening the Export Dashboard to try again.", driver=driver)
+                first_error = f"First try: {comment}"
+                if not reopen_dashboard():
+                    return None, f"{first_error} Retry: the Export Dashboard did not open again."
+                try:
+                    row, match_info = export_page.find_export_row(key, dashboard_customer(key))
+                except Exception as e:
+                    traceback.print_exc()
+                    return None, f"{first_error} Retry: could not read the Export Dashboard: {e}"
+                if row is None:
+                    return None, f"{first_error} Retry: {match_info}"
+                file_path, comment = try_download(key, row)
+                return file_path, f"{first_error} Retry after reopening the dashboard: {comment}"
+
+            def find_and_download(key, last_try):
+                """Steps 2 + 3. Returns False, with nothing logged as passed or failed, if the export is not
+                ready yet and there are tries left."""
                 ready_id, ready_msg = export_case(key, 2)
                 download_id, download_msg = export_case(key, 3)
 
-                if not dashboard_ok:
-                    log_case(ready_id, ready_msg, False, "Not run: the Export Dashboard did not open.")
-                    log_case(download_id, download_msg, False, "Not run: the Export Dashboard did not open.")
-                    continue
-
                 heartbeat(ready_id, ready_msg)
-                row = None
+                row, can_retry = None, True
                 try:
-                    row, match_info = export_page.find_export_row(key, dashboard_customer(key))
-                    if row is None:
-                        log_case(ready_id, ready_msg, False, match_info)
+                    if not dashboard_open and not reopen_dashboard():
+                        comment = "The Export Dashboard could not be opened."
                     else:
-                        ok, status, percent = export_page.is_row_successful(row)
-                        log_case(ready_id, ready_msg, ok, f"Status: {status} ({percent}%). {match_info}")
-                        if not ok:
-                            row = None
+                        row, comment = export_page.find_export_row(key, dashboard_customer(key))
+                        if row is not None:
+                            ok, status, percent = export_page.is_row_successful(row)
+                            comment = f"Status: {status} ({percent}%). {comment}"
+                            if not ok:
+                                row, can_retry = None, not export_page.is_failed_status(status)
                 except Exception as e:
                     traceback.print_exc()
-                    row = None
-                    log_case(ready_id, ready_msg, False, f"Could not read the Export Dashboard: {e}")
+                    row, comment = None, f"Could not read the Export Dashboard: {e}"
+
+                if row is None and can_retry and not last_try:
+                    config_assists.add_log_update(
+                        f"{exports[key]['label']} is not ready yet, will try again later. {comment}", driver=driver)
+                    return False
+                if row is None and can_retry:
+                    comment += f" Tried again {CozevaExportDashboardPage.EXPORT_RETRY_ATTEMPTS} times."
+                log_case(ready_id, ready_msg, row is not None, comment)
 
                 heartbeat(download_id, download_msg)
                 if row is None:
                     log_case(download_id, download_msg, False,
                              "Not run: the export from this run is not ready on the Export Dashboard.")
-                    continue
-                try:
-                    file_path = export_page.download_row_csv(row, key)
-                    log_case(download_id, download_msg, file_path is not None,
-                             f"Downloaded '{export_page.last_downloaded_name}' as {file_path}" if file_path
-                             else "Clicked download, but no CSV arrived in the download folder.")
-                    if file_path:
-                        downloaded[key] = file_path
-                except Exception as e:
-                    traceback.print_exc()
-                    log_case(download_id, download_msg, False, f"Download failed: {e}")
+                    return True
+                file_path, comment = download_export(key, row)
+                log_case(download_id, download_msg, file_path is not None, comment)
+                if file_path:
+                    downloaded[key] = file_path
+                return True
+
+            pending = []  # exports not ready yet, tried again after the other cases
+            if dashboard_ok:
+                export_page.clear_download_dir()
+            for key in triggered:
+                if not dashboard_ok:
+                    for step in (2, 3):
+                        log_case(*export_case(key, step), False, "Not run: the Export Dashboard did not open.")
+                elif not find_and_download(key, last_try=False):
+                    pending.append(key)
 
             if dashboard_ok:
-                export_page.close_export_dashboard()
+                close_dashboard()
 
             # ================= STEP 4 (per export) : CSV DATA MATCHES UI =================
-            for key in triggered:
+            def validate_export(key):
                 label = exports[key]["label"]
                 case_id, message = export_case(key, 4)
                 heartbeat(case_id, message)
                 if key not in downloaded:
                     log_case(case_id, message, False, "Not run: no CSV was downloaded for this export.")
-                    continue
+                    return
                 if not CozevaExportDashboardPage.has_validation_rules(key):
                     log_skip(case_id, message, f"No CSV-vs-UI rules configured yet for {label}.")
-                    continue
+                    return
                 try:
                     result, evidence_file = export_page.validate_export_file(key, downloaded[key])
                     mismatches = collect_mismatches(result)
@@ -311,6 +367,10 @@ class TestExportDashboard:
                         export_page.navigate_to_url(rc.base_landing_url)
                     except Exception:
                         traceback.print_exc()
+
+            for key in triggered:
+                if key not in pending:
+                    validate_export(key)
 
             # ================= F_11_20_* : EXPORT DASHBOARD PAGE (UI) =================
             ui_cases = {
@@ -447,6 +507,28 @@ class TestExportDashboard:
                         log_case(*ui_case(8), False, "Not run: no Type filter options were found.")
                 finally:
                     export_page.close_export_dashboard()
+
+            # ================= EXPORTS NOT READY EARLIER : WAIT, REOPEN THE DASHBOARD, TRY AGAIN =================
+            retries = CozevaExportDashboardPage.EXPORT_RETRY_ATTEMPTS
+            for attempt in range(1, retries + 1):
+                if not pending:
+                    break
+                labels = ", ".join(exports[key]["label"] for key in pending)
+                deadline = time.time() + CozevaExportDashboardPage.EXPORT_RETRY_WAIT_SECONDS
+                while time.time() < deadline:
+                    remaining = int(deadline - time.time())
+                    config_assists.add_log_heartbeat(
+                        f"Retry {attempt} of {retries} in {remaining // 60} min {remaining % 60} s for: {labels}",
+                        driver=None, status="Info")
+                    time.sleep(min(300, max(0, deadline - time.time())))
+
+                reopen_dashboard()
+                batch = pending
+                pending = [key for key in batch if not find_and_download(key, last_try=attempt == retries)]
+                close_dashboard()
+                for key in batch:
+                    if key not in pending:
+                        validate_export(key)
 
             # ================= F_11_00_3 : FINAL LOG OUT =================
             logout_case = ("F_11_00_3", "Session - Log out at the end")
