@@ -42,6 +42,8 @@ from core.helpers import Helpers
 MEASURES = {
     400: "Review of Chronic Conditions",
     551: "Review of Suspect conditions",
+    1003: "Review of Rx Chronic Conditions",
+    1004: "Review of Rx Suspect Conditions",
     553: "HCC Score",
     554: "Review of ACA Chronic Conditions",
     555: "Review of ACA Suspect Conditions",
@@ -58,6 +60,8 @@ MEASURE_SHORT_NAMES = {
     "Review of Chronic Conditions": "RCCB",
     "Review of Chronic Conditions Version 28": "RCCB",
     "Review of Suspect conditions": "RSC",
+    "Review of Rx Chronic Conditions": "RxRCC",
+    "Review of Rx Suspect Conditions": "RxRSC",
     "HCC Score": "HCC Score",
     "Review of ACA Chronic Conditions": "ACA RCC",
     "Review of ACA Suspect Conditions": "ACA RSC",
