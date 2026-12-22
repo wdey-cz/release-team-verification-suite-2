@@ -3,11 +3,65 @@ from random import choice
 
 import pytest
 import traceback
+from selenium.common.exceptions import TimeoutException
+from selenium.webdriver.support.wait import WebDriverWait
 
 from pages.cozeva_registries_page import CozevaRegistriesPage
 from core.base_page import HeaderNavBar
 from pages.cozeva_payment_tool_page import CozevaPaymentToolPage
 from pages.cozeva_providers_page import CozevaProvidersPage
+
+
+def _validate_export_dashboard(
+    header_nav: HeaderNavBar, config_assists, test_case_id: str, start_url: str
+) -> bool:
+    """Validate the dashboard in its new tab and return to the original sidebar."""
+    driver = header_nav.driver
+    sidebar_handle = driver.current_window_handle
+    existing_handles = set(driver.window_handles)
+    data_table_info = None
+
+    try:
+        header_nav.click_sidebar_entry("Export Dashboard")
+        start_time = time.perf_counter()
+        try:
+            new_handles = WebDriverWait(driver, 20).until(
+                lambda d: set(d.window_handles) - existing_handles
+            )
+        except TimeoutException:
+            comment = "Export Dashboard did not open a new tab within 20 seconds."
+        else:
+            if len(new_handles) == 1:
+                driver.switch_to.window(new_handles.pop())
+                header_nav.ajax_preloader_wait("After Entry Click Sidebar: Export Dashboard")
+                data_table_info = header_nav.fetch_datatable_info()
+                comment = (
+                    f"Data table info found: {data_table_info}" if data_table_info
+                    else "Data table info not found on Export Dashboard."
+                )
+            else:
+                comment = f"Expected one Export Dashboard tab, but {len(new_handles)} new tabs opened."
+
+        config_assists.add_log_test_case(
+            message="Click on sidebar entry: Export Dashboard and verify page load",
+            test_case_id=test_case_id,
+            status="PASSED" if data_table_info else "FAILED",
+            driver=driver,
+            time_taken_ms=f"{time.perf_counter() - start_time:.2f}",
+            comment=comment,
+        )
+    finally:
+        try:
+            for handle in set(driver.window_handles) - existing_handles:
+                driver.switch_to.window(handle)
+                driver.close()
+        finally:
+            driver.switch_to.window(sidebar_handle)
+
+    print("Navigating back to start URL...")
+    driver.get(start_url)
+    header_nav.ajax_preloader_wait(desc="Back to start")
+    return bool(data_table_info)
 
 
 @pytest.mark.CozevaComboPack1
@@ -27,7 +81,6 @@ class TestSidebar:
             driver = logged_in_driver
             profile = getattr(driver, "_rtvs_profile", None)
             rc = config_assists.get_run_configuration()
-            rc.tab_switched = False
             user_role = rc.user_role
             if user_role not in ["Cozeva Support","Customer Support", "Regional Support", "Limited Cozeva Support"]:
                 config_assists.add_log_update(message="User role " + user_role + " is not in scope for this test.")
@@ -90,6 +143,11 @@ class TestSidebar:
                 config_assists.add_log_heartbeat("Sidebar entry to be tested: " + entry,
                                                  driver=driver)
                 print(f"Clicking on sidebar entry: {entry}")
+                if entry == "Export Dashboard":
+                    if not _validate_export_dashboard(header_nav, config_assists, "F_01_02", start_url):
+                        failed_cases += 1
+                    continue
+
                 header_nav.click_sidebar_entry(entry)
 
                 # time Calculation for page load after click
@@ -103,9 +161,6 @@ class TestSidebar:
 
                 # These Sidebar pages all have datatables
                 if entry not in ["Registries","Reports", "Payment Tool"]:
-                    if entry == "Export Dashboard":
-                        rc.tab_switched = header_nav.switch_tab(1)
-
                     data_table_info = header_nav.fetch_datatable_info()
                     time_taken = f"{time.perf_counter() - start_time:.2f}"
 
@@ -129,8 +184,6 @@ class TestSidebar:
                             driver=driver,
                             time_taken_ms=time_taken,
                             comment="Data table info not found after clicking sidebar entry: " + entry)
-                    if rc.tab_switched:
-                        rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
                 elif entry == "Payment Tool":
                     # For Payment Tool, we can check for the presence of a unique element on the Payment
@@ -206,7 +259,6 @@ class TestSidebar:
             driver = logged_in_driver
             profile = getattr(driver, "_rtvs_profile", None)
             rc = config_assists.get_run_configuration()
-            rc.tab_switched = False
             user_role = rc.user_role
             if user_role not in ["Cozeva Support", "Customer Support", "Regional Support", "Limited Cozeva Support", "Office Admin Practice Delegate"]:
                 config_assists.add_log_update(message="User role " + user_role + " is not in scope for this test.")
@@ -309,6 +361,11 @@ class TestSidebar:
                 config_assists.add_log_heartbeat("Sidebar entry to be tested: " + entry,
                                                  driver=driver)
                 print(f"Clicking on sidebar entry: {entry}")
+                if entry == "Export Dashboard":
+                    if not _validate_export_dashboard(header_nav, config_assists, "F_01_04", start_url):
+                        failed_cases += 1
+                    continue
+
                 header_nav.click_sidebar_entry(entry)
 
                 # time Calculation for page load after click
@@ -322,8 +379,6 @@ class TestSidebar:
 
                 # These Sidebar pages all have datatables
                 if entry not in ["Registries", "Reports", "Payment Tool"]:
-                    if entry == "Export Dashboard":
-                        rc.tab_switched = header_nav.switch_tab(1)
                     data_table_info = header_nav.fetch_datatable_info()
                     time_taken = f"{time.perf_counter() - start_time:.2f}"
 
@@ -347,8 +402,6 @@ class TestSidebar:
                             driver=driver,
                             time_taken_ms=time_taken,
                             comment="Data table info not found after clicking sidebar entry: " + entry)
-                    if rc.tab_switched:
-                        rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
                 elif entry == "Payment Tool":
                     # For Payment Tool, we can check for the presence of a unique element on the Payment
@@ -419,7 +472,6 @@ class TestSidebar:
             driver = logged_in_driver
             profile = getattr(driver, "_rtvs_profile", None)
             rc = config_assists.get_run_configuration()
-            rc.tab_switched = False
             user_role = rc.user_role
             if user_role not in ["Cozeva Support", "Customer Support", "Regional Support", "Limited Cozeva Support",
                                  "Office Admin Practice Delegate", "Office Admin Provider Delegate", "Provider"]:
@@ -530,6 +582,11 @@ class TestSidebar:
                 config_assists.add_log_heartbeat("Sidebar entry to be tested: " + entry,
                                                  driver=driver)
                 print(f"Clicking on sidebar entry: {entry}")
+                if entry == "Export Dashboard":
+                    if not _validate_export_dashboard(header_nav, config_assists, "F_01_06", start_url):
+                        failed_cases += 1
+                    continue
+
                 header_nav.click_sidebar_entry(entry)
 
                 # time Calculation for page load after click
@@ -543,8 +600,6 @@ class TestSidebar:
 
                 # These Sidebar pages all have datatables
                 if entry not in ["Registries", "Reports", "Payment Tool", "Home"]:
-                    if entry == "Export Dashboard":
-                        rc.tab_switched = header_nav.switch_tab(1)
                     data_table_info = header_nav.fetch_datatable_info()
                     time_taken = f"{time.perf_counter() - start_time:.2f}"
 
@@ -568,8 +623,6 @@ class TestSidebar:
                             driver=driver,
                             time_taken_ms=time_taken,
                             comment="Data table info not found after clicking sidebar entry: " + entry)
-                    if rc.tab_switched:
-                        rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
                 elif entry == "Payment Tool":
                     # For Payment Tool, we can check for the presence of a unique element on the Payment

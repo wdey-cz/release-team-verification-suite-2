@@ -294,8 +294,9 @@ class TestRegistries:
 
                     # Now we will compare the old and new scores and count how many measures have changed in numerator and denominator.
                     changed_scores = {}
-                    for measure_name, measure_data in new_scores.items():
-                        if measure_name in old_scores:
+                    if isinstance(old_scores, dict) and isinstance(new_scores, dict):
+                        for measure_name in old_scores.keys() & new_scores.keys():
+                            measure_data = new_scores[measure_name]
                             old_measure_data = old_scores[measure_name]
                             if measure_data['NUMERATOR'] != old_measure_data['NUMERATOR'] or measure_data[
                                 'DENOMINATOR'] != old_measure_data['DENOMINATOR']:
@@ -316,11 +317,17 @@ class TestRegistries:
                             status='PASSED', driver=driver,
                             comment=f"Continuous Enrollment checkbox alters num/den counts for {default_lob} LOB, total measures with changed scores: {len(changed_scores)}.")
                     else:
+                        if registries_page.NO_MEASURES_AVAILABLE in (old_scores, new_scores):
+                            comment = f"Cannot compare scores for {default_lob} LOB: the registry reported no measures."
+                        elif not old_scores or not new_scores:
+                            comment = f"Cannot compare scores for {default_lob} LOB: no registry scores could be read."
+                        else:
+                            comment = f"Continuous Enrollment checkbox does not alter num/den counts for {default_lob} LOB, it seems to be broken."
                         config_assists.add_log_test_case(
                             message=f"Validate Continous Enrollment checkbox alters num/den counts for {default_lob} LOB",
                             test_case_id="F_02_07",
                             status='FAILED', driver=driver,
-                            comment=f"Continuous Enrollment checkbox does not alter num/den counts for {default_lob} LOB, it seems to be broken.")
+                            comment=comment)
                         failed_cases += 1
 
                     config_assists.add_log_heartbeat("Finished test case F_02_07: Validate Continous Enrollment checkbox alters num/den counts", driver=driver,)
@@ -344,6 +351,10 @@ class TestRegistries:
             """
             config_assists.add_log_heartbeat("Starting test case F_02_09: Validate Quality/HCC Measure display on registries contains all elements", driver=driver,)
             scores = registries_page.fetch_num_den_from_registry()
+            if isinstance(scores, str):
+                raise RuntimeError(f"Cannot validate Quality/HCC measure display: {scores}.")
+            if not scores:
+                raise RuntimeError("Cannot validate Quality/HCC measure display: no registry scores could be read.")
             random_measure = choice(list(scores.keys()))
             random_metric_id = scores[random_measure]['METRIC_ID']
             print(f"Randomly selected measure: {random_measure} with metric ID: {random_metric_id}")
@@ -379,6 +390,10 @@ class TestRegistries:
             if registries_page.is_registries_page_opened():
                 my_lob_dict, default_dict = registries_page.fetch_my_and_lob()
                 scores = registries_page.fetch_num_den_from_registry(lob=default_dict['LOB'])
+                if isinstance(scores, str):
+                    raise RuntimeError(f"Cannot validate registry filtering: {scores}.")
+                if not scores:
+                    raise RuntimeError("Cannot validate registry filtering: no registry scores could be read.")
                 random_measure = choice(list(scores.keys()))
                 print(f"Randomly selected measure: {random_measure} for filter validation")
                 config_assists.add_log_update("Randomly selected measure: " + random_measure + " for filter validation", driver=driver,)
@@ -387,7 +402,7 @@ class TestRegistries:
                 filtered_measures = registries_page.fetch_num_den_from_registry()
 
                 # Now we check that the randomly selected measure is present in the filtered results and that the numerator and denominator match
-                if random_measure in filtered_measures:
+                if isinstance(filtered_measures, dict) and random_measure in filtered_measures:
                     print(f"Measure {random_measure} is present in the filtered results.")
                     if (filtered_measures[random_measure]['NUMERATOR'] == scores[random_measure]['NUMERATOR'] and
                             filtered_measures[random_measure]['DENOMINATOR'] == scores[random_measure]['DENOMINATOR']):

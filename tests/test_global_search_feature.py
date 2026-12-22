@@ -29,6 +29,7 @@ class TestGlobalSearch:
 
         failed_cases = 0
         search_strings = {'Practice': None, 'Provider': None, 'Patient': None}
+        collection_failure = "Error during MSPL data collection."
         try:
             driver = logged_in_driver
             profile = getattr(driver, "_rtvs_profile", None)
@@ -44,7 +45,14 @@ class TestGlobalSearch:
             mspl_page = CozevaMSPLPage(driver)
 
             measures = registries_page.fetch_num_den_from_registry()
+            if isinstance(measures, str):
+                collection_failure = f"Cannot collect global search data: {measures}."
+                raise RuntimeError(collection_failure)
+            if not measures:
+                collection_failure = "Cannot collect global search data: no registry scores could be read."
+                raise RuntimeError(collection_failure)
             random_measure = choice(list(measures.keys()))
+            collection_failure = f"Error during MSPL data collection for measure: {random_measure}"
             print("Clicking on random measure:", random_measure, "with Metric ID:",
                 measures[random_measure]['METRIC_ID'])
 
@@ -79,7 +87,7 @@ class TestGlobalSearch:
 
         except Exception as e:
             try:
-                config_assists.add_log_update("Error during MSPL data collection for measure: " + random_measure, driver=driver, status="FAIL")
+                config_assists.add_log_update(collection_failure, driver=driver, status="FAIL")
             except Exception as e:
                 pass
             traceback.print_exc()

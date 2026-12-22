@@ -316,6 +316,7 @@ class BasePage:
             return True
         except TimeoutException:
             print(f"Tab with index {tab_index} not found within timeout.")
+            return False
 
     def switch_tab_and_close_current(self, tab_index=-1):
         # Close the current tab and switch to another tab by index

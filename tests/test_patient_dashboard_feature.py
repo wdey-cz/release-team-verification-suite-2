@@ -65,6 +65,10 @@ class TestPatientDashboard:
 
                 my_lob_dict, default_dict = registries_page.fetch_my_and_lob()
                 measures = registries_page.fetch_num_den_from_registry(default_dict['LOB'])
+                if isinstance(measures, str):
+                    raise RuntimeError(f"Cannot select a patient for dashboard testing: {measures}.")
+                if not measures:
+                    raise RuntimeError("Cannot select a patient for dashboard testing: no registry scores could be read.")
                 random_measure = choice(list(measures.keys()))
                 print("Clicking on random measure:", random_measure, "with Metric ID:",
                       measures[random_measure]['METRIC_ID'])

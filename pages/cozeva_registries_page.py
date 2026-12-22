@@ -1,9 +1,14 @@
 import traceback
 
 from core.base_page import BasePage
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
 from selenium.webdriver.common.by import By
+from selenium.webdriver.remote.webdriver import WebDriver
+from selenium.webdriver.remote.webelement import WebElement
+from selenium.webdriver.support.wait import WebDriverWait
 import time
 from random import choice
+from typing import Literal
 
 import pytest
 import traceback
@@ -48,6 +53,9 @@ class CozevaRegistriesPage(BasePage):
 
     CONTINUOUS_ENROLLMENT_CHECKBOX = (By.XPATH, "//input[@id='conti_enroll']")
 
+    NO_MEASURES_AVAILABLE: Literal["NO_MEASURES_AVAILABLE"] = "NO_MEASURES_AVAILABLE"
+    REGISTRY_EMPTY_STATE = (By.ID, "empty-registries-container")
+    REGISTRY_METRICS = (By.CSS_SELECTOR, "#registry_body li div.qt-metric[data-metricid]")
     REGISTRY_MEASURES_WITH_DOMAIN_GROUPS = (By.XPATH, "//div[@id='registry_body']//ul//li")
     MEASURE_NAME = (By.XPATH, ".//span[contains(@class, 'met-name')]")
     MEASURE_NUM_DEN = (By.XPATH, ".//span[contains(@class, 'num-den')]")
@@ -367,31 +375,36 @@ class CozevaRegistriesPage(BasePage):
             print("Error while toggling Continuous Enrollment checkbox:", str(e))
             traceback.print_exc()
 
-    # PURPOSE : Fetch the current numerator and denominator scores for all measures on the registries page. It will return a dictionary with measure names as keys and their corresponding details (metric ID, domain name, numerator, denominator, abbreviation) as values.
-    # RETURN FORMAT : Returns a dictionary in the following format:
-    # {
-    #     'Measure_name 1': {'METRIC_ID': a, 'DOMAIN_NAME: b, 'NUMERATOR': d,'DENOMINATOR': e, 'ABBR': f},
-    #     'Measure_name 2': {'METRIC_ID': a, 'DOMAIN_NAME: b, 'NUMERATOR': d,'DENOMINATOR': e. 'ABBR': f},
-    #     ...
-    # }
-    def fetch_num_den_from_registry(self, lob = None):
+    def fetch_num_den_from_registry(
+        self, lob: str | None = None
+    ) -> dict[str, dict[str, str]] | Literal["NO_MEASURES_AVAILABLE"]:
+        """Return scores keyed by measure name, or NO_MEASURES_AVAILABLE for the visible empty state.
+
+        Each score includes METRIC_ID, DOMAIN_NAME, NUMERATOR, DENOMINATOR, and ABBR.
+        An empty dict means no scores could be read and the empty state was not confirmed.
         """
-            function to Fetch current num_den scores. Format below.
-            {
-                'Measure_name 1': {'METRIC_ID': a, 'DOMAIN_NAME': b, 'NUMERATOR': d,'DENOMINATOR': e, 'ABBR': f},
-                'Measure_name 2': {'METRIC_ID': a, 'DOMAIN_NAME': b, 'NUMERATOR': d,'DENOMINATOR': e. 'ABBR': f},
-                ...
-            }
-        """
-        measure_data = {}
+        measure_data: dict[str, dict[str, str]] = {}
         if lob is not None:
             self.switch_lob(lob)
+
+        def registry_rows_or_empty(driver: WebDriver) -> list[WebElement] | Literal["NO_MEASURES_AVAILABLE", False]:
+            if driver.find_elements(*self.REGISTRY_METRICS):
+                return driver.find_elements(*self.REGISTRY_MEASURES_WITH_DOMAIN_GROUPS)
+            if any(element.is_displayed() for element in driver.find_elements(*self.REGISTRY_EMPTY_STATE)):
+                return self.NO_MEASURES_AVAILABLE
+            return False
+
         try:
-            all_li_tags = self.find_elements(self.REGISTRY_MEASURES_WITH_DOMAIN_GROUPS, timeout=10)
-        except Exception as e:
-            print("Error while fetching all li tags for measures:", str(e))
-            traceback.print_exc()
+            all_li_tags = WebDriverWait(
+                self.driver, 10, ignored_exceptions=(StaleElementReferenceException,)
+            ).until(registry_rows_or_empty)
+        except TimeoutException:
+            print("Timed out waiting for registry measures or the empty-state message.")
             return measure_data
+        if all_li_tags == self.NO_MEASURES_AVAILABLE:
+            print(f"[{self.NO_MEASURES_AVAILABLE}] The registry shows no data.")
+            return self.NO_MEASURES_AVAILABLE
+
         current_domain = "Noners"
         for index, li_element in enumerate(all_li_tags):
             # We need to check if the li tag is a domain or group header or a measure. If it's a header, we will store the domain name and assign it to the measures until we hit another header.
@@ -555,22 +568,29 @@ class CozevaRegistriesPage(BasePage):
             print("Error while filtering by measure abbreviation:", str(e))
             traceback.print_exc()
 
-    # PURPOSE : Click on a random metric
-    # RETURN FORMAT : Returns a tuple containing (metric_id, measure_details) of the clicked measure or None if no measures were found.
     def click_on_random_metric(self):
+        """Click a random metric other than 0/0 and return its (ID, name), or None."""
         try:
             measures = self.fetch_num_den_from_registry()
-            if not measures:
+            if not isinstance(measures, dict) or not measures:
                 print("No measures found to click on.")
                 return None
-            else:
-                random_measure_name = choice(list(measures.keys()))
-                metric_id = measures[random_measure_name]['METRIC_ID']
-                measure_details = self.fetch_measure_details(metric_id)
-                self.click_element((self.measure_by_metric_id(metric_id)), timeout=10)
-                print(f"Clicked on random measure with Metric ID '{metric_id}'.")
-                self.ajax_preloader_wait("Waiting for page to reload after clicking on random measure with name: " + (measure_details['MEASURE_NAME'] if measure_details else "None"))
-                return metric_id, measure_details['MEASURE_NAME'] if measure_details else "None"
+
+            eligible_measures = [
+                measure for measure in measures.values()
+                if (measure['NUMERATOR'], measure['DENOMINATOR']) != ('0', '0')
+            ]
+            if not eligible_measures:
+                print("No eligible measures to click on: all measures have a 0/0 score.")
+                return None
+
+            metric_id = choice(eligible_measures)['METRIC_ID']
+            measure_details = self.fetch_measure_details(metric_id)
+            measure_name = measure_details['MEASURE_NAME'] if measure_details else "None"
+            self.click_element(self.measure_by_metric_id(metric_id), timeout=10)
+            print(f"Clicked on random measure with Metric ID '{metric_id}'.")
+            self.ajax_preloader_wait("Waiting for page to reload after clicking on random measure with name: " + measure_name)
+            return metric_id, measure_name
         except Exception as e:
             print("Error while clicking on a random metric:", str(e))
             traceback.print_exc()
