@@ -5,5 +5,14 @@ __pycache__/
 /.venv/
 /.pytest_cache/
 /.reports/
+/reports/
 
 
+
+# File upload sample files: kept locally, not committed
+/assets/sample.*
+/.idea/
+patches/decouple_first_time_setup.patch
+reports/report.html
+.idea/release-team-verification-suite-2.iml
+reports/report.html
