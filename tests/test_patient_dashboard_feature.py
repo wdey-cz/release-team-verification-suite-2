@@ -393,4 +393,4 @@ class TestPatientDashboard:
         except Exception as e:
             traceback.print_exc()
             config_assists.add_log_update("An error occurred during the patient dashboard test setup: " + str(e), driver=driver, status="FAILED")
-            assert False, "Test failed due to an exception: " + str(e)
+            raise
