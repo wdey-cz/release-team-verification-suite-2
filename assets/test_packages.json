@@ -111,6 +111,18 @@
       ]
     },
     {
+      "name": "FileUploadTestPackage",
+      "category": "REG",
+      "desc": "File upload regression tests (customer 5510)",
+      "available_to": "ALL_BASE",
+      "test_groups": [
+        {
+          "name": "SupportFileUpload",
+          "desc": "Support file upload cases"
+        }
+      ]
+    },
+    {
       "name": "ClientScoresDaily",
       "category": "DATA",
       "desc": "Desc",
