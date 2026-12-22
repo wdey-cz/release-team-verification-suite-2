@@ -234,7 +234,7 @@ class TestGeneralNavigations:
             # Arrived at support level mspl page, Now click on random patient
             mspl_page.click_on_random_patient()
             start_time = time.perf_counter()
-            mspl_page.switch_tab(1)
+            rc.tab_switched = mspl_page.switch_tab(1)
             mspl_page.ajax_preloader_wait("Clicked random patient")
             time_taken = time.perf_counter() - start_time
 
@@ -266,7 +266,8 @@ class TestGeneralNavigations:
                 failed_cases += 1
             # reset
             config_assists.add_log_heartbeat("finished test case F_09_03: Verify that the user can navigate from a support registry to a patient dashboard", driver=driver, )
-            mspl_page.switch_tab_and_close_current()
+            if rc.tab_switched:
+                rc.tab_switched = mspl_page.switch_tab_and_close_current()
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test case")
 
@@ -494,7 +495,7 @@ class TestGeneralNavigations:
             config_assists.add_log_update("Randomly selected measure: " + random_measure + " with metric ID: " + random_metric_id + " for test case F_09_07", driver=driver, )
             start_time = time.perf_counter()
             mspl_page.click_on_random_patient()
-            mspl_page.switch_tab(1)
+            rc.tab_switched = mspl_page.switch_tab(1)
             time_taken = time.perf_counter() - start_time
             # Verify that the user is navigated to the patient dashboard
             patient_dashboard_page = CozevaPatientDashboardPage(driver)
@@ -525,7 +526,8 @@ class TestGeneralNavigations:
 
             # reset
             config_assists.add_log_heartbeat("finished test case F_09_07: Verify that the user can navigate from a practice registry to a patient dashboard", driver=driver, )
-            header_nav.switch_tab_and_close_current()
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current()
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test case")
 
@@ -671,7 +673,7 @@ class TestGeneralNavigations:
             config_assists.add_log_update("Randomly selected measure: " + random_measure + " with metric ID: " + random_metric_id + " for test case F_09_10", driver=driver, )
             start_time = time.perf_counter()
             mspl_page.click_on_random_patient()
-            mspl_page.switch_tab(1)
+            rc.tab_switched = mspl_page.switch_tab(1)
             time_taken = time.perf_counter() - start_time
             # Verify that the user is navigated to the patient dashboard
             patient_dashboard_page = CozevaPatientDashboardPage(driver)
@@ -702,7 +704,8 @@ class TestGeneralNavigations:
 
             # reset
             config_assists.add_log_heartbeat("finished test case F_09_10: Verify that the user can navigate from a provider registry to a patient dashboard", driver=driver, )
-            header_nav.switch_tab_and_close_current()
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current()
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test case")
 

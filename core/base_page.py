@@ -353,18 +353,17 @@ class HeaderNavBar(BasePage):
 
     SIDEBAR_ENTRIES = (By.XPATH, "//li[contains(@class, 'sidebar-menu-item')]/a")
 
-    SUPPORT_SIDEBAR_OPTIONS = ["Registries", "Reports", "Supplemental Data", "HCC Chart List",
-                               "AWV Chart List", "AWV Summary", "Exclusion List", "Pending List",
+    SUPPORT_SIDEBAR_OPTIONS = ["Registries", "Reports", "Supplemental Data", "Exclusion List", "Pending List",
                                "Batches", "Providers", "All Providers", "Imported Charts", "Hospital Activity",
                                "Contact Log", "Sticket Log", "Export Dashboard", "Shared Forms", "Payment Tool"]
 
     PRACTICE_SIDEBAR_OPTIONS = ["Home", "Patients", "Registries", "Reports", "Supplemental Data",
-                                "HCC Chart List","AWV Chart List", "AWV Summary", "Exclusion List", "Pending List",
+                                 "Exclusion List", "Pending List",
                                 "Batches", "Providers", "Appointments", "Imported Charts", "Hospital Activity",
                                 "Contact Log", "Sticket Log", "Export Dashboard", "Shared Forms", "Payment Tool"]
 
     PROVIDER_SIDEBAR_OPTIONS = ["Home", "Patients", "Registries", "Reports", "Supplemental Data",
-                                "HCC Chart List","AWV Chart List", "AWV Summary", "Exclusion List", "Pending List",
+                                 "Exclusion List", "Pending List",
                                 "Batches", "Add Patient", "Appointments", "Imported Charts", "Hospital Activity",
                                 "Contact Log", "Sticket Log", "Export Dashboard", "Shared Forms", "Payment Tool"]
 

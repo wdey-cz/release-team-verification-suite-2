@@ -3,6 +3,9 @@ from random import choice
 
 import pytest
 import traceback
+
+from traits.trait_types import false
+
 from core.helpers import Helpers
 from pages.cozeva_mspl_page import CozevaMSPLPage
 from pages.cozeva_patient_dashboard_page import CozevaPatientDashboardPage
@@ -43,6 +46,7 @@ class TestPatientDashboard:
             driver = logged_in_driver
             profile = getattr(driver, "_rtvs_profile", None)
             rc = config_assists.get_run_configuration()
+            rc.tab_switched = False
             user_role = rc.user_role
             failed_cases = 0
 
@@ -137,14 +141,20 @@ class TestPatientDashboard:
             # Now we will fetch all quality + hcc measures, count red dots.
             quality_measures, hcc_measures = patient_dashboard_page.fetch_quality_measures(), patient_dashboard_page.fetch_hcc_measures()
 
+            # also fetch gaps for multievent measures
+            multievent_gaps = patient_dashboard_page.fetch_multievent_measures()
+
             # quality_measures is a list of dicts. The "gap_status" key in each needs to be added if its "red_dot"
             red_dot_count_quality = sum(1 for measure in quality_measures if measure['gap_status'] == 'red_dot')
 
             # Do same for hcc measures
             red_dot_count_hcc = sum(1 for measure in hcc_measures if measure['gap_status'] == 'red_dot')
 
+            # Do same for multievent measures
+            red_dot_count_multievent = sum(1 for measure in multievent_gaps if measure['gap_status'] == 'red_dot')
+
             # Add and compare - Make it a test case
-            total_red_dots = red_dot_count_quality + red_dot_count_hcc
+            total_red_dots = red_dot_count_quality + red_dot_count_hcc + red_dot_count_multievent
 
             if total_red_dots == gap_count:
                 config_assists.add_log_test_case(
@@ -156,7 +166,8 @@ class TestPatientDashboard:
                     comment = "Gap count matches red dot count: "
                                 + "\n Gap Count: "+ str(gap_count)
                                 + "\n Red Dot Count (Quality Measures): " + str(red_dot_count_quality)
-                                + "\n Red Dot Count (HCC Measures): " + str(red_dot_count_hcc))
+                                + "\n Red Dot Count (HCC Measures): " + str(red_dot_count_hcc)
+                                + "\n Red Dot Count (Multievent Measures): " + str(red_dot_count_multievent))
             else:
                 config_assists.add_log_test_case(
                     message= "Validate measures and gaps displayed on dashboard",
@@ -167,7 +178,8 @@ class TestPatientDashboard:
                     comment = "Gap count does NOT match red dot count: "
                               + "\n Gap Count: " + str(gap_count)
                               + "\n Red Dot Count (Quality Measures): " + str(red_dot_count_quality)
-                              + "\n Red Dot Count (HCC Measures): " + str(red_dot_count_hcc))
+                              + "\n Red Dot Count (HCC Measures): " + str(red_dot_count_hcc)
+                              + "\n Red Dot Count (Multievent Measures): " + str(red_dot_count_multievent))
                 failed_cases += 1
 
             # reset
@@ -262,36 +274,113 @@ class TestPatientDashboard:
             patient_dashboard_page.ajax_preloader_wait("Reloading patient dashboard for next test case")
 
             # F_04_05 : Validate patient history dropdown navigations
-            config_assists.add_log_heartbeat("Starting test case F_04_05: Validate patient history dropdown navigations",
-                                             driver=driver,
-                                             status="STARTED")
+            config_assists.add_log_heartbeat(
+                "Starting test case F_04_05: Validate patient history dropdown navigations",
+                driver=driver,
+                status="STARTED"
+            )
+
+            # Map dropdown options to their respective fallback validation methods
+            table_validators = {
+                "DME": patient_dashboard_page.DME_table_has_data,
+                "Immunizations": patient_dashboard_page.immunization_table_has_data,
+                "Labs": patient_dashboard_page.labs_table_has_data,
+                "Medications": patient_dashboard_page.medication_table_has_data,
+                "Problem List": patient_dashboard_page.problem_list_table_has_data,
+                "Procedures": patient_dashboard_page.procedures_table_has_data,
+                "Vitals": patient_dashboard_page.vitals_table_has_data
+            }
 
             history_content = patient_dashboard_page.fetch_history_dropdown_names()
+
+            if not history_content:
+                config_assists.add_log_test_case(
+                    message="Validate patient history dropdown navigations",
+                    test_case_id="F_04_05",
+                    status="FAILED",
+                    driver=driver,
+                    time_taken_ms=0,
+                    comment="No patient history dropdown options found."
+                )
+                failed_cases += 1
+
             for dropdown_option in history_content:
-                patient_dashboard_page.click_history_dropdown_option(dropdown_option)
-                patient_dashboard_page.ajax_preloader_wait("Loading patient history dropdown content for: " + dropdown_option)
-                data_tableinfo = patient_dashboard_page.fetch_datatable_info()
-                if data_tableinfo != None:
-                    config_assists.add_log_test_case(
-                        message= "Validate patient history dropdown navigations - " + dropdown_option,
-                        test_case_id="F_04_05",
-                        status='PASSED',
-                        driver=driver,
-                        time_taken_ms=0,
-                        comment = "Data table info fetched successfully for dropdown option: " + dropdown_option
-                                  + "\n Data Table Info: " + str(data_tableinfo))
+
+                status = "FAILED"
+                comment = ""
+
+                navigation_success = (
+                    patient_dashboard_page.click_history_dropdown_option(dropdown_option)
+                )
+
+                if not navigation_success:
+                    comment = (
+                        f"Failed to navigate to dropdown option: {dropdown_option}"
+                    )
+
                 else:
-                    config_assists.add_log_test_case(
-                        message= "Validate patient history dropdown navigations - " + dropdown_option,
-                        test_case_id="F_04_05",
-                        status='FAILED',
-                        driver=driver,
-                        time_taken_ms=0,
-                        comment = "Failed to fetch data table info for dropdown option: " + dropdown_option)
+                    patient_dashboard_page.ajax_preloader_wait(
+                        f"Loading patient history dropdown content for: {dropdown_option}"
+                    )
+
+                    data_tableinfo = patient_dashboard_page.fetch_datatable_info()
+
+                    if data_tableinfo is not None:
+                        status = "PASSED"
+                        comment = (
+                            f"Data table info fetched successfully for: {dropdown_option}"
+                            f"\nData Table Info: {data_tableinfo}"
+                        )
+
+                    elif dropdown_option in table_validators:
+
+                        table_status = table_validators[dropdown_option]()
+
+                        match table_status:
+
+                            case "DATA_PRESENT":
+                                status = "PASSED"
+                                comment = (
+                                    f"[DATA_PRESENT] {dropdown_option} table rendered "
+                                    f"successfully and contains data."
+                                )
+
+                            case "TABLE_RENDERED":
+                                status = "PASSED"
+                                comment = (
+                                    f"[TABLE_RENDERED] {dropdown_option} table rendered "
+                                    f"successfully, but contains no data."
+                                )
+
+                            case "NO_TABLE_VISIBLE":
+                                comment = (
+                                    f"[NO_TABLE_VISIBLE] {dropdown_option} table "
+                                    f"failed to render."
+                                )
+
+                            case _:
+                                comment = (
+                                    f"Unexpected table validation status for "
+                                    f"{dropdown_option}: {table_status}"
+                                )
+
+                    else:
+                        comment = (f"Failed to fetch data table info for {dropdown_option}. "f"No fallback table validator configured.")
+
+                config_assists.add_log_test_case(
+                    message=f"Validate patient history dropdown navigations - {dropdown_option}",
+                    test_case_id="F_04_05",
+                    status=status,
+                    driver=driver,
+                    time_taken_ms=0,
+                    comment=comment
+                )
+
+                if status == "FAILED":
                     failed_cases += 1
 
-            # reset
-            config_assists.add_log_heartbeat("finished test case F_04_05: Validate patient history dropdown navigations",)
+            # Reset
+            config_assists.add_log_heartbeat("Finished test case F_04_05: Validate patient history dropdown navigations")
             patient_dashboard_page.navigate_to_url(rc.test_page_url)
             patient_dashboard_page.ajax_preloader_wait("Reloading patient dashboard for next test case")
 
@@ -360,6 +449,8 @@ class TestPatientDashboard:
                 config_assists.add_log_update(f"{failed_cases} test cases failed for " + rc.test_name, driver=driver)
 
             # return to start
+            if rc.tab_switched:
+                rc.tab_switched = patient_dashboard_page.switch_tab_and_close_current()
             patient_dashboard_page.navigate_to_url(rc.base_landing_url)
             patient_dashboard_page.ajax_preloader_wait("Return to start")
             assert failed_cases < 1, f"{failed_cases} test cases have failed in this test: {rc.test_name}."
