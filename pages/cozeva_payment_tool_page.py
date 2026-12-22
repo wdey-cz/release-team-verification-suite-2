@@ -3,12 +3,15 @@ import traceback
 from selenium.common import TimeoutException
 
 from core.base_page import BasePage
+from core.config import Config
 from selenium.webdriver.common.by import By
 
 class CozevaPaymentToolPage(BasePage):
 
     # URLs
     PAYMENT_TOOL_BASE_URL = "/payment-tool"
+    # Path only: the site (www / cert ...) comes from base_url / the run's environment
+    INCENTIVES_DASHBOARD_PATH = "/incentives/dashboard?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTQ0NTAmb3JnSWQ9NDQ1MCZwVWlkPTExNTM3OCZ2Z3BJZD00NDUwJnZwSWQ9NDQ1MA=="
 
     # Locators
     PAYMENT_TOOL_CYCLES = (By.XPATH, "//div[contains(@class, 'program-wrapper') and contains(@class, 'program-active')]")
@@ -25,7 +28,7 @@ class CozevaPaymentToolPage(BasePage):
 
     def go_to_payment_tool_page(self, base_url):
         try:
-            self.navigate_to_url("https://www.cozeva.com/incentives/dashboard?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTQ0NTAmb3JnSWQ9NDQ1MCZwVWlkPTExNTM3OCZ2Z3BJZD00NDUwJnZwSWQ9NDQ1MA==")
+            self.navigate_to_url((base_url or Config.get_base_url()) + self.INCENTIVES_DASHBOARD_PATH)
         except Exception as e:
             print("Error navigating to Cozeva Payment Tool page:", e)
             traceback.print_exc()
