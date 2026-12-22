@@ -11,8 +11,8 @@ from pages.cozeva_mfa_page import CozevaMFAPage
 from pages.cozeva_login_page import CozevaLoginPage
 from pages.cozeva_reason_for_login_page import CozevaReasonForLoginPage
 
-def CONFIGURE_MFA(profile):
-    """Configure MFA for the selected Chrome profile."""
+def CONFIGURE_MFA(profile, env=None):
+    """Configure MFA for the selected Chrome profile on the site of `env` (PROD, CERT, ...)."""
 
     driver = None
     db = None
@@ -32,7 +32,7 @@ def CONFIGURE_MFA(profile):
         login_page = CozevaLoginPage(driver)
 
         print("Navigating to login page...")
-        login_page.go_to_login_page("https://www.cozeva.com")
+        login_page.go_to_login_page(Config.get_base_url(env))
 
         driver.execute_cdp_cmd("Network.clearBrowserCookies", {})
         driver.delete_all_cookies()

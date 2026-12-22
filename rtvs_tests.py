@@ -31,7 +31,7 @@ def login_splash_test():
     try:
         login_page = CozevaLoginPage(driver)
         print("Navigating to login page...")
-        login_page.go_to_login_page("https://www.cozeva.com")
+        login_page.go_to_login_page(Config.get_base_url())
         print("Performing login...")
         username = os.environ.get("CS2_RTVS_User")
         password = os.environ.get("CS2_RTVS_Password")
@@ -91,7 +91,7 @@ def login_splash_test():
         # analytics_page.apply_filter()
 
         # to test analytics landing page
-        url="https://www.cozeva.com/analytics?session=YXBwX2lkPWFuYWx5dGljcyZjdXN0SWQ9MTMwMCZwYXllcklkPTEzMDAmb3JnSWQ9MTMwMCZ2Z3BJZD0xMzAwJnZwSWQ9MTMwMA"
+        url=Config.get_base_url() + "/analytics?session=YXBwX2lkPWFuYWx5dGljcyZjdXN0SWQ9MTMwMCZwYXllcklkPTEzMDAmb3JnSWQ9MTMwMCZ2Z3BJZD0xMzAwJnZwSWQ9MTMwMA"
         header_nav.navigate_to_url(url)
 
         # here for tests

@@ -187,7 +187,9 @@ def logged_in_driver(session_driver, config_assists):
 
     login_page = CozevaLoginPage(session_driver)
     print("Navigating to login page...")
-    login_page.go_to_login_page("https://www.cozeva.com")
+    login_url = Config.get_base_url(rc.env)
+    print(f"Environment: {rc.env} -> {login_url}")
+    login_page.go_to_login_page(login_url)
     print("Performing login...")
     username = os.environ.get("CS2_RTVS_User")
     password = os.environ.get("CS2_RTVS_Password")
@@ -340,7 +342,7 @@ def pytest_addoption(parser):
         Fields - run_id:
             - prefix : RTVS
             - category : REG or DATA
-            - env : PROD, CERT, STAGE, NOENV
+            - env : PROD, CERT, STAGE, TEST, POLARIS, NOENV
             - test_case_package : ComboPack1, ComboPack2, DefaultRegressionPack, AnalyticsPack, PatientDashboardPack, SidebarPack AWV, PracticeProviderCompare
             - timestamp : YYYYMMDD_HHMMSS
             - unique id : random 4 digit number
@@ -357,13 +359,13 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture
-def base_url():
+def base_url(config_assists, init_session_state):
     """
-    Fixture to provide the base URL.
+    Fixture to provide the base URL of the environment selected for this run.
 
     Returns:
-        Base URL string
+        Base URL string, e.g. https://cert.cozeva.com
     """
-    return Config.get_base_url()
+    return Config.get_base_url(config_assists.get_run_configuration().env)
 
 

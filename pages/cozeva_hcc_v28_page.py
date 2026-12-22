@@ -45,6 +45,7 @@ MEASURES = {
     1003: "Review of Rx Chronic Conditions",
     1004: "Review of Rx Suspect Conditions",
     553: "HCC Score",
+    1005: "Rx HCC Score",
     554: "Review of ACA Chronic Conditions",
     555: "Review of ACA Suspect Conditions",
     556: "ACA HCC Score",
@@ -52,6 +53,7 @@ MEASURES = {
     516: "Review of Medicaid Chronic Conditions",
     526: "Review of Medicaid Suspect Conditions",
     558: "RAF Score",
+    1006: "Rx RAF Score",
     557: "HCC Opportunity",
 }
 
@@ -63,6 +65,7 @@ MEASURE_SHORT_NAMES = {
     "Review of Rx Chronic Conditions": "RxRCC",
     "Review of Rx Suspect Conditions": "RxRSC",
     "HCC Score": "HCC Score",
+    "Rx HCC Score": "RxHCC",
     "Review of ACA Chronic Conditions": "ACA RCC",
     "Review of ACA Suspect Conditions": "ACA RSC",
     "ACA HCC Score": "ACA HCC Score",
@@ -70,6 +73,7 @@ MEASURE_SHORT_NAMES = {
     "Review of Medicaid Chronic Conditions": "Medicaid RCC",
     "Review of Medicaid Suspect Conditions": "Medicaid RSC",
     "RAF Score": "RAF Score",
+    "Rx RAF Score": "RxRAF",
     "HCC Opportunity": "HCC Opportunity",
     "HCC Efficiency": "HCC Efficiency",
 }
@@ -91,14 +95,24 @@ EXPORT_VALIDATE_MEASURES = [
     "One-Year Recapture Rate (Risk Adjustment Version 24)",
 ]
 
-# Score-type names used when branching MSPL score math
+# HCC Score-type names: MSPL validated with clinical/coded/potential RAF score math
 SCORE_MEASURES = [
     "HCC Score",
     "ACA HCC Score",
+    "Rx HCC Score",
+]
+
+# RAF Score-type names: MSPL num = avg HCC Gap, den = avg Potential RAF (from export)
+RAF_SCORE_MEASURES = [
     "RAF Score",
     "RAF Score (Version 28)",
     "RAF Score (ESRD Model)",
+    "Rx RAF Score",
 ]
+
+# Export column headers (exact, as shown in UI) used for RAF Score validation
+RAF_EXPORT_NUM_HEADER = "HCC Gap"
+RAF_EXPORT_DEN_HEADER = "Potential RAF"
 
 # ACA rate-type names used when branching MSPL gap math
 ACA_RATE_MEASURES = [
@@ -232,6 +246,35 @@ def csvAddition(filepath):
     return Gaps, Conditions, Disconfirms, Clinical, Potential, Coded, (len(rows) - 2)
 
 
+def sum_export_columns(filepath, headers):
+    """
+    Sum export columns whose header text matches exactly (after strip).
+    Same layout as csvAddition: header row is rows[1], data starts at rows[2].
+    Returns (totals_by_header, patient_count, missing_headers).
+    """
+    with open(filepath, newline="") as csvfile:
+        rows = list(csv.reader(csvfile, delimiter=","))
+    header_row = [str(h).strip() for h in rows[1]] if len(rows) > 1 else []
+    col_index = {h: header_row.index(h) for h in headers if h in header_row}
+    missing = [h for h in headers if h not in col_index]
+    totals = {h: 0.0 for h in headers}
+    patient_count = 0
+    for r in range(2, len(rows)):
+        row = rows[r]
+        if not any(str(cell).strip() for cell in row):  # Skip blank rows
+            continue
+        patient_count += 1
+        for h, idx in col_index.items():
+            raw = str(row[idx]).strip().replace(",", "") if idx < len(row) else ""
+            if raw == "":
+                continue
+            try:
+                totals[h] += float(raw)
+            except ValueError:
+                print("No number detected in " + h + " .For row no = " + str(r + 1))
+    return totals, patient_count, missing
+
+
 def sheet_color_coder(sheet, workbook, path, filename):
     """Color-code status cells and save the workbook to path+filename."""
     rows = sheet.max_row
@@ -284,6 +327,30 @@ class CozevaHCCV28Page(BasePage):
         """Lane download folder used by Chrome prefs / Helpers.fetch_downloaded_file."""
         return str(Config.RTVS_DOWNLOADS_DIR / (self.settings.lane_id or ""))
 
+    def _switch_to_new_window(self, existing_handles, timeout: float = 15) -> str:
+        """Wait for a window not in existing_handles to open, switch to it, return its handle."""
+        WebDriverWait(self.driver, timeout).until(
+            lambda d: len(set(d.window_handles) - set(existing_handles)) > 0
+        )
+        new_handle = (set(self.driver.window_handles) - set(existing_handles)).pop()
+        self.driver.switch_to.window(new_handle)
+        return new_handle
+
+    def _close_extra_windows(self, main_handle: str) -> None:
+        """Close every window except main_handle and switch focus back to it."""
+        for handle in list(self.driver.window_handles):
+            if handle == main_handle:
+                continue
+            try:
+                self.driver.switch_to.window(handle)
+                self.driver.close()
+            except Exception as e:
+                print(f"[HCC] Could not close window {handle}: {e}")
+        try:
+            self.driver.switch_to.window(main_handle)
+        except Exception as e:
+            print(f"[HCC] Could not return to main window: {e}")
+
     def _export_all_to_csv(self, bulk_locator, *, wait_seconds: float = 10) -> str | None:
         """
         Click bulk menu + Export all to CSV (BasePage), then resolve the file via Helpers.
@@ -309,6 +376,7 @@ class CozevaHCCV28Page(BasePage):
         coded_hcc_comment = potential_hcc_comment = "Unexecuted"  # Defaults
         patient_url = "-"  # Placeholder until patient opens
         pat_count = patient_count  # How many patients to sample
+        main_handle = self.driver.current_window_handle  # MSPL window; patient tabs open beside it
         WebDriverWait(self.driver, 6000).until(  # Wait for MSPL table body
             EC.presence_of_element_located((By.XPATH, "//*[@id='quality_registry_list']/tbody"))
         )
@@ -348,9 +416,9 @@ class CozevaHCCV28Page(BasePage):
                 potential_hcc_calculated = round(mspl_potential_raf - demographic_calculated, 3)  # Pot HCC
                 time.sleep(1)
                 patient_link = selected_patient.find_element(By.TAG_NAME, "a")  # Patient hyperlink
+                handles_before = list(self.driver.window_handles)
                 self.driver.execute_script("arguments[0].click();", patient_link)  # Open dashboard tab
-                time.sleep(1)
-                self.driver.switch_to.window(self.driver.window_handles[1])  # Focus new tab
+                self._switch_to_new_window(handles_before)  # Focus the tab this click opened
                 self.ajax_preloader_wait()
                 WebDriverWait(self.driver, 6000).until(
                     EC.presence_of_element_located((By.CLASS_NAME, "patient_header_wrapper"))
@@ -410,21 +478,23 @@ class CozevaHCCV28Page(BasePage):
                         "Skipped because NULL HCC value", patient_url,
                     ])
                 sheet_color_coder(ws, wb, report_path, report_filename)
-                self.driver.close()  # Close patient tab
-                self.driver.switch_to.window(self.driver.window_handles[0])  # Back to MSPL
+                self._close_extra_windows(main_handle)  # Close patient tab, back to MSPL
                 time.sleep(2)
                 table = (  # Refresh row list after returning
                     self.driver.find_element(By.ID, "quality_registry_list")
                     .find_element(By.TAG_NAME, "tbody")
                     .find_elements(By.TAG_NAME, "tr")
                 )
-        except SELENIUM_EXC as e:
+        except (*SELENIUM_EXC, ValueError, IndexError) as e:  # ValueError: non-numeric score text
             print(e)
             ws.append([
                 name, LOB_Name, Measure,
                 actual_raf_comment, potential_raf_comment, coded_hcc_comment,
                 potential_hcc_comment, demographic_comment, "Error encountered: " + str(e), patient_url,
             ])
+        finally:
+            # Never leave a patient tab open or focused, whatever failed above
+            self._close_extra_windows(main_handle)
 
     def validate_provider_mspl(self, ws, wb, LOB_Name, Measure, report_path, report_filename):
         """Validate provider MSPL domain, performance, network chart, and export scores."""
@@ -491,9 +561,41 @@ class CozevaHCCV28Page(BasePage):
         print("Total Potential Score: " + str(result[4]))
         print("Total Coded Score: " + str(result[5]))
         print("Total Patient Count: " + str(result[6]))
+        raf_totals = raf_patients = raf_missing = None
+        if search_var in RAF_SCORE_MEASURES:  # Read exact HCC Gap / Potential RAF columns before delete
+            raf_totals, raf_patients, raf_missing = sum_export_columns(
+                path, [RAF_EXPORT_NUM_HEADER, RAF_EXPORT_DEN_HEADER]
+            )
+            print("Total " + RAF_EXPORT_NUM_HEADER + ": " + str(raf_totals[RAF_EXPORT_NUM_HEADER]))
+            print("Total " + RAF_EXPORT_DEN_HEADER + ": " + str(raf_totals[RAF_EXPORT_DEN_HEADER]))
+            print("RAF export patient count: " + str(raf_patients))
         Helpers.delete_file(path)
         tol = self.settings.float_tolerance
-        if search_var in SCORE_MEASURES:  # RAF / HCC score measures
+        if search_var in RAF_SCORE_MEASURES:  # RAF score: avg HCC Gap / avg Potential RAF
+            ui_num = round(float(DataToBeValidated_num), 3)
+            ui_den = round(float(DataToBeValidated_denum), 3)
+            if raf_missing or raf_patients == 0:
+                problems = []
+                if raf_missing:
+                    problems.append("missing export column(s): " + ", ".join(raf_missing))
+                if raf_patients == 0:
+                    problems.append("no patients in export")
+                comments = (
+                    "MSPL (UI): " + str(ui_num) + "/" + str(ui_den)
+                    + " || Issue: " + "; ".join(problems)
+                )
+                status = "Failed"
+            else:
+                num = round(raf_totals[RAF_EXPORT_NUM_HEADER] / raf_patients, 3)
+                denum = round(raf_totals[RAF_EXPORT_DEN_HEADER] / raf_patients, 3)
+                comments = (
+                    "MSPL (UI): " + str(ui_num) + "/" + str(ui_den)
+                    + " || MSPL (Export): " + str(num) + "/" + str(denum)
+                    + " (avg " + RAF_EXPORT_NUM_HEADER + " / avg " + RAF_EXPORT_DEN_HEADER
+                    + ", " + str(raf_patients) + " patients)"
+                )
+                status = pass_fail(abs(ui_num - num) < tol and abs(ui_den - denum) < tol)
+        elif search_var in SCORE_MEASURES:  # HCC score measures
             DataToBeValidated_num = round(float(DataToBeValidated_denum) - float(DataToBeValidated_num), 3)
             DataToBeValidated_denum = round(float(DataToBeValidated_denum), 3)
             num = round(float(result[3] / result[6]), 3)  # Avg clinical from export
@@ -541,9 +643,12 @@ class CozevaHCCV28Page(BasePage):
             try:
                 Measure_Specific_url = self.driver.find_element(By.XPATH, "//*[@id=" + str(i) + "]//a").get_attribute("href")
                 Measure = self.driver.find_element(By.XPATH, "//*[@id=" + str(i) + "]//*[@class='met-name top']").text
+                # Nearest group header (li.group_names) preceding this measure's <li>
                 Domain_name_registry = self.driver.find_element(
-                    By.XPATH, "//*[@id=" + str(i) + "]/..//*[@class='group-name-wrapper']"
-                ).text
+                    By.XPATH,
+                    "//li[@id='" + str(i) + "']/preceding-sibling::li[contains(@class,'group_names')][1]"
+                    "//div[@class='group-name-wrapper']"
+                ).get_attribute("textContent").strip()
                 Measure = Domain_name_registry + " | " + Measure  # Domain | Measure
                 URL_name_list.append(Measure_Specific_url)  # URL
                 URL_name_list.append(Measure)  # Display name
@@ -1174,9 +1279,10 @@ class CozevaHCCV28Page(BasePage):
                 time.sleep(2)
                 self.driver.find_element(
                     By.XPATH,
-                    "//*[contains(@class, 'met-name top') and contains(text(), '"
+                    # Exact match: "RAF Score" must not hit "Rx RAF Score" (same for HCC Score)
+                    "//*[contains(@class, 'met-name top') and normalize-space(.)='"
                     + search_var
-                    + "')] /.. /.. /.. /..",
+                    + "'] /.. /.. /.. /..",
                 ).click()
                 self.ajax_preloader_wait("Practice measure click")
                 Tabs = self.driver.find_element(By.ID, "qt-mt-support-ls").find_elements(By.TAG_NAME, "li")

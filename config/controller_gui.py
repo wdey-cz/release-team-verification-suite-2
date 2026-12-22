@@ -173,7 +173,7 @@ RUN_STATUS_COLOR = {
     "ERR": "bad",
 }
 CATEGORY_OPTIONS = [("REG", "Regression"), ("DATA", "Data checks"), ("CUSTOM", "Custom")]
-ENV_OPTIONS = [("PROD", "Production (www)"), ("CERT", "Cert"), ("STAGE", "Stage"), ("TEST", "Test"), ("NOENV", "None")]
+ENV_OPTIONS = [("PROD", "Production (www)"), ("CERT", "Cert"), ("STAGE", "Stage"), ("TEST", "Test"), ("POLARIS", "Polaris"), ("NOENV", "None")]
 LOG_TYPE_DISPLAY = {"test_case": "Step", "heartbeat": "Progress", "update": "Update", "controller": "Controller"}
 PROFILE_STATUS = {
     0: ("Available", "ok"),
@@ -2206,8 +2206,11 @@ class ControllerWindow(QtWidgets.QMainWindow):
         if not name:
             QtWidgets.QMessageBox.information(self, "Select a row", "Select a profile row first.")
             return
-        mfa_config.CONFIGURE_MFA(name)
-        self._append_log(f"[OK] Configured MFA for: {name}")
+        # MFA is per site, so use the environment selected on the Run Tests form
+        run_form = getattr(self, "run_form", None)
+        env = run_form.env() if run_form is not None else "PROD"
+        mfa_config.CONFIGURE_MFA(name, env)
+        self._append_log(f"[OK] Configured MFA for: {name} ({env})")
         self._refresh_profiles_table()
 
     def _set_selected_profile_active(self):

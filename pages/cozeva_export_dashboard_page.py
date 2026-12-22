@@ -97,7 +97,7 @@ class CozevaExportDashboardPage(BasePage):
     FAILED_STATUSES = ("unsuccessful", "deleted", "expired")
 
     # Batch flow settings
-    LOGIN_BASE_URL = "https://www.cozeva.com"
+    # Site (www / cert ...) comes from the environment chosen for the run: Config.get_base_url(rc.env)
     EXPORT_WAIT_SECONDS = 40 * 60          # fixed wait between logout and re-login
     # Exports not ready after the re-login: wait this long, reopen the dashboard and look again, this many times
     EXPORT_RETRY_WAIT_SECONDS = 10 * 60
@@ -189,16 +189,17 @@ class CozevaExportDashboardPage(BasePage):
     # Each link carries its own customer (custId in the "session" parameter), so these exports are
     # matched on the Export Dashboard against that customer, not the run's customer.
     # Chart list links: Created From 01/01/2024; the "to" date in dt_filter is moved to today at runtime.
+    # Links are stored as paths: the site (www / cert ...) is added in link_url() from the run's environment.
     PATIENT_LIST_URL = (
-        "https://www.cozeva.com/patients_panel?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTI3NTAmZG9jdG9yc1BlcnNvbklkPTYyMTQ4MDk2JmRvY3Rvcl91aWQ9NjIxMjM2OTUmcGF5ZXJJZD0yNzUwJnBVaWQ9MTUxNDE5JmhvbWU9WVhCd1gybGtQWEpsWjJsemRISnBaWE1tWTNWemRFbGtQVEkzTlRBbWIzSm5TV1E5TWpjMU1DWndWV2xrUFRFMU1UUXhPU1oyWjNCSlpEMHlOelV3Sm5ad1NXUTlNamMxTUEmdmdwSWQ9Mjc1MCZ2cElkPTI3NTAmZmlsdGVyX29yZ19pZD0yNzUw"
+        "/patients_panel?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTI3NTAmZG9jdG9yc1BlcnNvbklkPTYyMTQ4MDk2JmRvY3Rvcl91aWQ9NjIxMjM2OTUmcGF5ZXJJZD0yNzUwJnBVaWQ9MTUxNDE5JmhvbWU9WVhCd1gybGtQWEpsWjJsemRISnBaWE1tWTNWemRFbGtQVEkzTlRBbWIzSm5TV1E5TWpjMU1DWndWV2xrUFRFMU1UUXhPU1oyWjNCSlpEMHlOelV3Sm5ad1NXUTlNamMxTUEmdmdwSWQ9Mjc1MCZ2cElkPTI3NTAmZmlsdGVyX29yZ19pZD0yNzUw"
         "&dt_filter=eyJhbGxfcGF0aWVudHMiOiJKbTl1WDJOdmVtVjJZVDFCYkd3bVoyVnVaR1Z5UFVGc2JDWnpkR0YwZFhNOU1TWmpZWEpsYjNCelBVRnNiQ1p2Y0dWdWMyVmhjbU5vWDJ0bGVYTTlaWGxLYldGWGVEQmFXRXBQV1ZjeGJFbHFiMmxqUjBZd1lWZFdkV1JJVFdsbVVUMDkifQ=="
     )
     _CHART_LIST_DT_FILTER = "eyJjaGFydF9jaGFzZSI6IkptTm9ZWEowWDJOb1lYTmxYM1Z3Ykc5aFpHVmtYMlp5YjIwOU1ERXZNREV2TWpBeU5DWmphR0Z5ZEY5amFHRnpaVjkxY0d4dllXUmxaRjkwYnoweE1TOHhPUzh5TURJMiJ9"
-    SUPP_DATA_LIST_URL = ("https://www.cozeva.com/smart_chart?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTE1MDAmb3JnSWQ9MTUwMCZwVWlkPTE1MTQxOSZ2Z3BJZD0xNTAwJnZwSWQ9MTUwMA"
+    SUPP_DATA_LIST_URL = ("/smart_chart?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTE1MDAmb3JnSWQ9MTUwMCZwVWlkPTE1MTQxOSZ2Z3BJZD0xNTAwJnZwSWQ9MTUwMA"
                           "&list_type=1&dt_filter=" + _CHART_LIST_DT_FILTER)
-    HCC_LIST_URL = ("https://www.cozeva.com/smart_chart?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTc1MDAmb3JnSWQ9NzUwMCZwVWlkPTE1MTQxOSZ2Z3BJZD03NTAwJnZwSWQ9NzUwMA"
+    HCC_LIST_URL = ("/smart_chart?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTc1MDAmb3JnSWQ9NzUwMCZwVWlkPTE1MTQxOSZ2Z3BJZD03NTAwJnZwSWQ9NzUwMA"
                     "&list_type=2&dt_filter=" + _CHART_LIST_DT_FILTER)
-    AWV_LIST_URL = ("https://www.cozeva.com/smart_chart?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTE5NTAmb3JnSWQ9MTk1MCZwVWlkPTE1MTQxOSZ2Z3BJZD0xOTUwJnZwSWQ9MTk1MA"
+    AWV_LIST_URL = ("/smart_chart?session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTE5NTAmb3JnSWQ9MTk1MCZwVWlkPTE1MTQxOSZ2Z3BJZD0xOTUwJnZwSWQ9MTk1MA"
                     "&list_type=3&dt_filter=" + _CHART_LIST_DT_FILTER)
 
     # Audit Log / Annotation exports are cron exports: the chart list needs at least this many records
@@ -437,7 +438,7 @@ class CozevaExportDashboardPage(BasePage):
 
     # PURPOSE : Link of a hardcoded-link export, with the chart list "uploaded to" date moved to today.
     def link_url(self, key):
-        url = self.ALL_EXPORTS[key]["url"]
+        url = Config.get_base_url() + self.ALL_EXPORTS[key]["url"]
         match = re.search(r"([?&]dt_filter=)([^&]+)", url)
         if not match:
             return url
@@ -655,7 +656,7 @@ class CozevaExportDashboardPage(BasePage):
                 self.header_nav.switch_back()
             except Exception:
                 traceback.print_exc()
-        self.driver.get(self.LOGIN_BASE_URL + CozevaLoginPage.LOGOUT_BASE_URL)
+        self.driver.get(Config.get_base_url(rc.env) + CozevaLoginPage.LOGOUT_BASE_URL)
 
         # The logout URL shows a "This action cannot be undone." confirmation page
         if self.is_element_present(self.LOGOUT_CONFIRM_BUTTON, timeout=10):
@@ -663,7 +664,7 @@ class CozevaExportDashboardPage(BasePage):
             self.sleep_code(3)
 
         # After logout the site may land anywhere; open the login page directly
-        CozevaLoginPage(self.driver).go_to_login_page(self.LOGIN_BASE_URL)
+        CozevaLoginPage(self.driver).go_to_login_page(Config.get_base_url(rc.env))
         if not self.is_element_present(CozevaLoginPage.USER_NAME_ELEMENT, timeout=30):
             raise RuntimeError(f"Logout did not complete: login page not shown (URL: {self.driver.current_url})")
 
@@ -675,7 +676,7 @@ class CozevaExportDashboardPage(BasePage):
             raise RuntimeError("CS2_RTVS_User / CS2_RTVS_Password environment variables are not set.")
 
         login_page = CozevaLoginPage(self.driver)
-        login_page.go_to_login_page(self.LOGIN_BASE_URL)
+        login_page.go_to_login_page(Config.get_base_url(rc.env))
         login_page.enter_credentials_and_login(username, password)
         login_page.sleep_code(5)
 
