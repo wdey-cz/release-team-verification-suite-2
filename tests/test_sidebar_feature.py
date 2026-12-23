@@ -8,6 +8,7 @@ from selenium.webdriver.support.wait import WebDriverWait
 
 from pages.cozeva_registries_page import CozevaRegistriesPage
 from core.base_page import HeaderNavBar
+from pages.cozeva_add_patient_page import CozevaAddPatientPage
 from pages.cozeva_payment_tool_page import CozevaPaymentToolPage
 from pages.cozeva_providers_page import CozevaProvidersPage
 
@@ -159,31 +160,34 @@ class TestSidebar:
 
                 current_url = header_nav.get_page_report()["CURRENT_URL"]
 
-                # These Sidebar pages all have datatables
+                # Home and Add Patient have their own readiness checks.
                 if entry not in ["Registries","Reports", "Payment Tool"]:
-                    data_table_info = header_nav.fetch_datatable_info()
+                    if entry == "Home":
+                        page_loaded = CozevaRegistriesPage(driver).is_registries_page_fully_opened()
+                        comment = "Home registry page loaded." if page_loaded else "Home registry page did not load."
+                    elif entry == "Add Patient":
+                        page_loaded = CozevaAddPatientPage(driver).is_add_patient_form_visible()
+                        comment = "Add Patient form is visible." if page_loaded else "Add Patient form did not become visible."
+                    else:
+                        data_table_info = header_nav.fetch_datatable_info()
+                        page_loaded = bool(data_table_info)
+                        comment = (
+                            f"Data table info found: {data_table_info}" if page_loaded
+                            else "Data table info not found after clicking sidebar entry: " + entry
+                        )
+
                     time_taken = f"{time.perf_counter() - start_time:.2f}"
-
-
-                    # Add datatableinfo check
-                    if data_table_info:
-                        print(f"Successfully navigated to new page after clicking sidebar entry: {entry}")
-                        config_assists.add_log_test_case(message="Click on sidebar entry: " + entry + " and verify page load",
-                                                         test_case_id="F_01_02",
-                                                         status='PASSED',
-                                                         driver=driver,
-                                                         time_taken_ms=time_taken,
-                                                         comment="Data table info found: " + str(data_table_info))
-
+                    if page_loaded:
+                        print(f"Successfully verified sidebar entry: {entry}")
                     else:
                         failed_cases += 1
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_02",
-                            status='FAILED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info not found after clicking sidebar entry: " + entry)
+                    config_assists.add_log_test_case(
+                        message="Click on sidebar entry: " + entry + " and verify page load",
+                        test_case_id="F_01_02",
+                        status="PASSED" if page_loaded else "FAILED",
+                        driver=driver,
+                        time_taken_ms=time_taken,
+                        comment=comment)
 
                 elif entry == "Payment Tool":
                     # For Payment Tool, we can check for the presence of a unique element on the Payment
@@ -377,31 +381,34 @@ class TestSidebar:
 
                 current_url = header_nav.get_page_report()["CURRENT_URL"]
 
-                # These Sidebar pages all have datatables
+                # Home and Add Patient have their own readiness checks.
                 if entry not in ["Registries", "Reports", "Payment Tool"]:
-                    data_table_info = header_nav.fetch_datatable_info()
+                    if entry == "Home":
+                        page_loaded = CozevaRegistriesPage(driver).is_registries_page_fully_opened()
+                        comment = "Home registry page loaded." if page_loaded else "Home registry page did not load."
+                    elif entry == "Add Patient":
+                        page_loaded = CozevaAddPatientPage(driver).is_add_patient_form_visible()
+                        comment = "Add Patient form is visible." if page_loaded else "Add Patient form did not become visible."
+                    else:
+                        data_table_info = header_nav.fetch_datatable_info()
+                        page_loaded = bool(data_table_info)
+                        comment = (
+                            f"Data table info found: {data_table_info}" if page_loaded
+                            else "Data table info not found after clicking sidebar entry: " + entry
+                        )
+
                     time_taken = f"{time.perf_counter() - start_time:.2f}"
-
-                    # Add datatableinfo check
-                    if data_table_info:
-                        print(f"Successfully navigated to new page after clicking sidebar entry: {entry}")
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_04",
-                            status='PASSED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info found: " + str(data_table_info))
-
+                    if page_loaded:
+                        print(f"Successfully verified sidebar entry: {entry}")
                     else:
                         failed_cases += 1
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_04",
-                            status='FAILED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info not found after clicking sidebar entry: " + entry)
+                    config_assists.add_log_test_case(
+                        message="Click on sidebar entry: " + entry + " and verify page load",
+                        test_case_id="F_01_04",
+                        status="PASSED" if page_loaded else "FAILED",
+                        driver=driver,
+                        time_taken_ms=time_taken,
+                        comment=comment)
 
                 elif entry == "Payment Tool":
                     # For Payment Tool, we can check for the presence of a unique element on the Payment
@@ -598,31 +605,34 @@ class TestSidebar:
 
                 current_url = header_nav.get_page_report()["CURRENT_URL"]
 
-                # These Sidebar pages all have datatables
-                if entry not in ["Registries", "Reports", "Payment Tool", "Home"]:
-                    data_table_info = header_nav.fetch_datatable_info()
+                # Home and Add Patient have their own readiness checks.
+                if entry not in ["Registries", "Reports", "Payment Tool"]:
+                    if entry == "Home":
+                        page_loaded = CozevaRegistriesPage(driver).is_registries_page_fully_opened()
+                        comment = "Home registry page loaded." if page_loaded else "Home registry page did not load."
+                    elif entry == "Add Patient":
+                        page_loaded = CozevaAddPatientPage(driver).is_add_patient_form_visible()
+                        comment = "Add Patient form is visible." if page_loaded else "Add Patient form did not become visible."
+                    else:
+                        data_table_info = header_nav.fetch_datatable_info()
+                        page_loaded = bool(data_table_info)
+                        comment = (
+                            f"Data table info found: {data_table_info}" if page_loaded
+                            else "Data table info not found after clicking sidebar entry: " + entry
+                        )
+
                     time_taken = f"{time.perf_counter() - start_time:.2f}"
-
-                    # Add datatableinfo check
-                    if data_table_info:
-                        print(f"Successfully navigated to new page after clicking sidebar entry: {entry}")
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_06",
-                            status='PASSED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info found: " + str(data_table_info))
-
+                    if page_loaded:
+                        print(f"Successfully verified sidebar entry: {entry}")
                     else:
                         failed_cases += 1
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_06",
-                            status='FAILED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info not found after clicking sidebar entry: " + entry)
+                    config_assists.add_log_test_case(
+                        message="Click on sidebar entry: " + entry + " and verify page load",
+                        test_case_id="F_01_06",
+                        status="PASSED" if page_loaded else "FAILED",
+                        driver=driver,
+                        time_taken_ms=time_taken,
+                        comment=comment)
 
                 elif entry == "Payment Tool":
                     # For Payment Tool, we can check for the presence of a unique element on the Payment
