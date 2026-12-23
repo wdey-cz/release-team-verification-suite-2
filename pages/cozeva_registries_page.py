@@ -1,6 +1,7 @@
 import traceback
 
 from core.base_page import BasePage
+from pages import cozeva_hcc_v28_page
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
@@ -355,6 +356,25 @@ class CozevaRegistriesPage(BasePage):
             print("Error while fetching HCC Score from Summary Bar:", str(e))
             traceback.print_exc()
             return "None"
+
+    def has_hcc_measures(
+        self, lob: str | None = None
+    ) -> bool | Literal["NO_MEASURES_AVAILABLE"] | None:
+        """Return whether the registry lists any HCC measure, matched strictly by metric ID.
+
+        HCC metric IDs are read from the HCC V28 page's MEASURES on every call, so this follows that list.
+        Returns NO_MEASURES_AVAILABLE for an empty registry, or None if the registry could not be read.
+        """
+        measures = self.fetch_num_den_from_registry(lob)
+        if measures == self.NO_MEASURES_AVAILABLE:
+            return self.NO_MEASURES_AVAILABLE
+        if not measures:
+            return None
+
+        hcc_metric_ids = {str(metric_id) for metric_id in cozeva_hcc_v28_page.MEASURES}
+        hcc_measures = [name for name, details in measures.items() if details['METRIC_ID'] in hcc_metric_ids]
+        print(f"HCC measures found on registry: {hcc_measures}")
+        return bool(hcc_measures)
 
     # PURPOSE : Toggle the Continuous Enrollment checkbox on the registries page. If the checkbox is already in the desired state, it will not click it again.
     # PARAMETER : status (bool) - True to check the checkbox, False to uncheck it. Default is True (checked).

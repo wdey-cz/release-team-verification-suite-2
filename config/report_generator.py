@@ -4,7 +4,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 from collections import defaultdict
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Font, PatternFill
 import re
 
 
@@ -607,6 +607,45 @@ class ReportGenerator:
                 return candidate
             i += 1
 
+    PASSED_ROW_FILL = PatternFill(start_color="4CAF50", end_color="4CAF50", fill_type="solid")
+    FAILED_ROW_FILL = PatternFill(start_color="FF1744", end_color="FF1744", fill_type="solid")
+    SUMMARY_SHEET_TITLE = "SUMMARY"
+
+    def _xlsx_row_fill(self, typ, status):
+        """Return the fill for a test_case row based on its status, or None for other rows."""
+        if typ != "test_case":
+            return None
+        status = (status or "").upper()
+        if "PASS" in status:
+            return self.PASSED_ROW_FILL
+        if "FAIL" in status:
+            return self.FAILED_ROW_FILL
+        return None
+
+    def _fill_last_row(self, ws, fill, column_count):
+        for c in range(1, column_count + 1):
+            ws.cell(row=ws.max_row, column=c).fill = fill
+
+    def _write_summary_sheet(self, wb, failed_by_test, column_count, header_font):
+        """
+        Insert the SUMMARY sheet at the front: each test name with failures,
+        followed by copies of its failed test case rows.
+        """
+        ws = wb.create_sheet(self.SUMMARY_SHEET_TITLE, 0)
+
+        if not failed_by_test:
+            ws.append(["No failed test cases"])
+            ws.cell(row=1, column=1).font = header_font
+        else:
+            for test_name, failed_rows in failed_by_test.items():
+                ws.append([test_name])
+                ws.cell(row=ws.max_row, column=1).font = header_font
+                for failed_row in failed_rows:
+                    ws.append(failed_row)
+                    self._fill_last_row(ws, self.FAILED_ROW_FILL, column_count)
+
+        wb.active = 0
+
     def generate_xlsx(self, run_id, output_dir):
         browsers, clients, roles = self._fetch_run_metadata(run_id)
 
@@ -630,6 +669,7 @@ class ReportGenerator:
                     wb.remove(wb.active)
 
                     sheets = {}
+                    failed_by_test = {}
 
                     if not logs:
                         ws = wb.create_sheet("NO_DATA")
@@ -651,10 +691,16 @@ class ReportGenerator:
                                     cell = ws.cell(row=1, column=c, value=h)
                                     cell.font = header_font
 
-                            sheets[tab_key].append(
-                                [ts, typ, tci, test_name, msg, status, timetaken, comment, url]
-                            )
+                            row_values = [ts, typ, tci, test_name, msg, status, timetaken, comment, url]
+                            sheets[tab_key].append(row_values)
 
+                            row_fill = self._xlsx_row_fill(typ, status)
+                            if row_fill is not None:
+                                self._fill_last_row(sheets[tab_key], row_fill, len(header))
+                            if row_fill is self.FAILED_ROW_FILL:
+                                failed_by_test.setdefault(test_name or "NO_TEST_NAME", []).append(row_values)
+
+                    self._write_summary_sheet(wb, failed_by_test, len(header), header_font)
                     wb.save(xlsx_file)
 
         self.log(f"[OK] XLSX reports generated at {output_dir}")

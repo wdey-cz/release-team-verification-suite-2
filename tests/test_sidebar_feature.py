@@ -91,8 +91,10 @@ class TestSidebar:
             failed_cases = 0
             rc.base_landing_url = driver.current_url
 
-            # Load the header nav page for sidebar navigation functions
+            # Initialize page objects for the sidebar checks.
             header_nav = HeaderNavBar(driver)
+            registries_page = CozevaRegistriesPage(driver)
+            add_patient_page = CozevaAddPatientPage(driver)
 
 
             config_assists.add_log_update(
@@ -163,10 +165,10 @@ class TestSidebar:
                 # Home and Add Patient have their own readiness checks.
                 if entry not in ["Registries","Reports", "Payment Tool"]:
                     if entry == "Home":
-                        page_loaded = CozevaRegistriesPage(driver).is_registries_page_fully_opened()
+                        page_loaded = registries_page.is_registries_page_fully_opened()
                         comment = "Home registry page loaded." if page_loaded else "Home registry page did not load."
                     elif entry == "Add Patient":
-                        page_loaded = CozevaAddPatientPage(driver).is_add_patient_form_visible()
+                        page_loaded = add_patient_page.is_add_patient_form_visible()
                         comment = "Add Patient form is visible." if page_loaded else "Add Patient form did not become visible."
                     else:
                         data_table_info = header_nav.fetch_datatable_info()
@@ -273,8 +275,10 @@ class TestSidebar:
             # We go back to the Base_landing url after the test function is complete/errored
             rc.base_landing_url = driver.current_url
 
-            # Load the header nav page for sidebar navigation functions
+            # Initialize page objects for the sidebar checks.
             header_nav = HeaderNavBar(driver)
+            registries_page = CozevaRegistriesPage(driver)
+            add_patient_page = CozevaAddPatientPage(driver)
 
             # First, We need to navigate to a random practice sidebar if the user role is not Office Admin Practice Delegate. Starting page is landing registries
             if user_role != "Office Admin Practice Delegate":
@@ -384,10 +388,10 @@ class TestSidebar:
                 # Home and Add Patient have their own readiness checks.
                 if entry not in ["Registries", "Reports", "Payment Tool"]:
                     if entry == "Home":
-                        page_loaded = CozevaRegistriesPage(driver).is_registries_page_fully_opened()
+                        page_loaded = registries_page.is_registries_page_fully_opened()
                         comment = "Home registry page loaded." if page_loaded else "Home registry page did not load."
                     elif entry == "Add Patient":
-                        page_loaded = CozevaAddPatientPage(driver).is_add_patient_form_visible()
+                        page_loaded = add_patient_page.is_add_patient_form_visible()
                         comment = "Add Patient form is visible." if page_loaded else "Add Patient form did not become visible."
                     else:
                         data_table_info = header_nav.fetch_datatable_info()
@@ -491,8 +495,10 @@ class TestSidebar:
             # We go back to the pre-test url after the test function is complete/errored
             rc.base_landing_url = driver.current_url
 
-            # Load the header nav page for sidebar navigation functions
+            # Initialize page objects for the sidebar checks.
             header_nav = HeaderNavBar(driver)
+            registries_page = CozevaRegistriesPage(driver)
+            add_patient_page = CozevaAddPatientPage(driver)
 
             '''
             First, We need to navigate to a random Provider sidebar. 
@@ -608,10 +614,10 @@ class TestSidebar:
                 # Home and Add Patient have their own readiness checks.
                 if entry not in ["Registries", "Reports", "Payment Tool"]:
                     if entry == "Home":
-                        page_loaded = CozevaRegistriesPage(driver).is_registries_page_fully_opened()
+                        page_loaded = registries_page.is_registries_page_fully_opened()
                         comment = "Home registry page loaded." if page_loaded else "Home registry page did not load."
                     elif entry == "Add Patient":
-                        page_loaded = CozevaAddPatientPage(driver).is_add_patient_form_visible()
+                        page_loaded = add_patient_page.is_add_patient_form_visible()
                         comment = "Add Patient form is visible." if page_loaded else "Add Patient form did not become visible."
                     else:
                         data_table_info = header_nav.fetch_datatable_info()

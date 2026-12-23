@@ -255,19 +255,30 @@ class TestRegistries:
                 registries_page.sleep_code(2)  # Wait for page to load after switching lob
                 config_assists.add_log_update("Switched to " + lob + " Lob for test case F_02_06: Validate Summary HCC score for relevant lobs",)
 
-                hcc_score = registries_page.fetch_hcc_score()
-                if hcc_score != "None":
-                    config_assists.add_log_test_case(
-                        message=f"Validate Summary HCC score visibility on summary bar for {lob} LOB",
-                        test_case_id="F_02_06",
-                        status='PASSED', driver=driver,
-                        comment=f"Summary HCC score is visible on summary bar for {lob} LOB with value: {hcc_score}.")
+                hcc_measures_present = registries_page.has_hcc_measures()
+                message = f"Validate Summary HCC score visibility on summary bar for {lob} LOB"
+
+                if hcc_measures_present is None:
+                    status = 'FAILED'
+                    comment = f"Could not read the registry measures for {lob} LOB, so HCC measure presence could not be confirmed."
+                elif hcc_measures_present is not True:
+                    status = 'PASSED'
+                    comment = f"No HCC measures on the registry for {lob} LOB, so the Summary HCC score is not expected."
                 else:
-                    config_assists.add_log_test_case(
-                        message=f"Validate Summary HCC score visibility on summary bar for {lob} LOB",
-                        test_case_id="F_02_06",
-                        status='FAILED', driver=driver,
-                        comment=f"Summary HCC score is not visible on summary bar for {lob} LOB, it seems to be broken.")
+                    hcc_score = registries_page.fetch_hcc_score()
+                    if hcc_score != "None":
+                        status = 'PASSED'
+                        comment = f"Summary HCC score is visible on summary bar for {lob} LOB with value: {hcc_score}."
+                    else:
+                        status = 'FAILED'
+                        comment = f"HCC measures exist on the registry for {lob} LOB, but the Summary HCC score is not visible on the summary bar."
+
+                config_assists.add_log_test_case(
+                    message=message,
+                    test_case_id="F_02_06",
+                    status=status, driver=driver,
+                    comment=comment)
+                if status == 'FAILED':
                     failed_cases += 1
 
             config_assists.add_log_heartbeat("Finished test case F_02_06: Validate Summary HCC score for relevant lobs", driver=driver,)

@@ -31,6 +31,17 @@ class CozevaMSPLPage(BasePage):
     TAB_PERFORMANCE_STATISTICS_PROVMSPL = (By.XPATH, "//ul[@class='tabs']//a[contains(text(), 'Performance Statistics')]")
     TAB_NETWORK_COMPARISON_PROVMSPL = (By.XPATH, "//ul[@class='tabs']//a[contains(text(), 'Network Comparison')]")
 
+    # MSPL types (as returned by fetch_mspl_type) each role can land on after clicking a metric on its default registry.
+    EXPECTED_MSPL_TYPES_BY_ROLE = {
+        "Cozeva Support": ("Support MSPL",),
+        "Customer Support": ("Support MSPL",),
+        "Limited Cozeva Support": ("Support MSPL",),
+        "Regional Support": ("Support MSPL", "Practice MSPL"),
+        "Office Admin Practice Delegate": ("Support MSPL", "Practice MSPL"),
+        "Office Admin Provider Delegate": ("Provider MSPL",),
+        "Provider": ("Provider MSPL",),
+    }
+
 
 
 

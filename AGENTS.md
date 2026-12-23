@@ -59,6 +59,7 @@ Feature suites include patient dashboard, registries, sidebar, app tray, analyti
 
 - Keep selectors and DOM interaction in `pages/`. Page classes inherit from `BasePage`; reuse the existing constructor and helper APIs.
 - Keep test orchestration, expected business behavior, pass/fail decisions and case logging in `tests/`.
+- Strictly initialize each page object into a descriptively named local variable before calling its methods. Never call a page-object method directly on an inline constructor expression. For example, use `registries_page = CozevaRegistriesPage(driver)` followed by `registries_page.is_registries_page_fully_opened()`, not `CozevaRegistriesPage(driver).is_registries_page_fully_opened()`.
 - Use shared base-page helpers rather than duplicating waiting, clicking and navigation logic. Before changing a shared helper, review its callers across the suite.
 - Do not create independent WebDrivers inside a feature test. Use the existing session fixture and factory.
 

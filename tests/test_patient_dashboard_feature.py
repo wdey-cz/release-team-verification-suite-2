@@ -53,35 +53,42 @@ class TestPatientDashboard:
             # Load pre_test_url for navigation after
             rc.base_landing_url = driver.current_url
 
-            config_assists.add_log_update("Navigating to Registries page to select patient for Patient Dashboard testing", driver=driver,
-                                         status="IN_PROGRESS")
-
             registries_page = CozevaRegistriesPage(driver)
             mspl_page = CozevaMSPLPage(driver)
             patient_dashboard_page = CozevaPatientDashboardPage(driver)
 
+            expected_mspl_types = mspl_page.EXPECTED_MSPL_TYPES_BY_ROLE.get(user_role)
+            if expected_mspl_types is None:
+                config_assists.add_log_update(message="User role " + str(user_role) + " is not in scope for this test.")
+                pytest.skip(f"User role {user_role} is not in scope for this test.")
 
-            if registries_page.is_registries_page_opened():
+            config_assists.add_log_update("Navigating to Registries page to select patient for Patient Dashboard testing as " + user_role, driver=driver,
+                                         status="IN_PROGRESS")
 
-                my_lob_dict, default_dict = registries_page.fetch_my_and_lob()
-                measures = registries_page.fetch_num_den_from_registry(default_dict['LOB'])
-                if isinstance(measures, str):
-                    raise RuntimeError(f"Cannot select a patient for dashboard testing: {measures}.")
-                if not measures:
-                    raise RuntimeError("Cannot select a patient for dashboard testing: no registry scores could be read.")
-                random_measure = choice(list(measures.keys()))
-                print("Clicking on random measure:", random_measure, "with Metric ID:",
-                      measures[random_measure]['METRIC_ID'])
-                registries_page.click_on_measure_by_metric_id(measures[random_measure]['METRIC_ID'])
-                config_assists.add_log_update("Clicked on random measure: " + random_measure + " with Metric ID: " + str(measures[random_measure]['METRIC_ID']), driver=driver, status="IN_PROGRESS")
-                registries_page.ajax_preloader_wait("Loading mspl for measure: " + random_measure)
-                # mspl page is here, create mspl page object.
+            # Every role lands on its own default registry (support, practice or provider) after login/masquerade.
+            if not registries_page.is_registries_page_opened():
+                raise RuntimeError(f"Cannot select a patient for dashboard testing: registries page is not open for role {user_role}.")
 
-            if mspl_page.is_mspl_page_opened():
-                mspl_page.click_on_random_patient()
-                config_assists.add_log_update("Clicked on random patient from the patients tab in mspl page", driver=driver, status="IN_PROGRESS")
-                mspl_page.switch_tab(1)
-                mspl_page.ajax_preloader_wait("Loading patient dashboard after clicking on random patient in mspl page")
+            random_metric = registries_page.click_on_random_metric()
+            if random_metric is None:
+                raise RuntimeError("Cannot select a patient for dashboard testing: no measure with a non 0/0 score could be clicked.")
+            random_metric_id, random_measure = random_metric
+            config_assists.add_log_update("Clicked on random measure: " + random_measure + " with Metric ID: " + str(random_metric_id), driver=driver, status="IN_PROGRESS")
+
+            if not mspl_page.is_mspl_page_opened():
+                raise RuntimeError(f"Cannot select a patient for dashboard testing: MSPL did not open for measure {random_measure}.")
+
+            # Support roles get the support MSPL, practice-level roles the support or practice MSPL,
+            # and provider-level roles the provider MSPL. click_on_random_patient selects the right Patients tab.
+            mspl_type = mspl_page.fetch_mspl_type()
+            if mspl_type not in expected_mspl_types:
+                raise RuntimeError(f"Unexpected MSPL type '{mspl_type}' for role {user_role}; expected one of {expected_mspl_types}.")
+            config_assists.add_log_update(f"{mspl_type} opened for role {user_role}", driver=driver, status="IN_PROGRESS")
+
+            mspl_page.click_on_random_patient()
+            config_assists.add_log_update("Clicked on random patient from the patients tab in " + mspl_type, driver=driver, status="IN_PROGRESS")
+            rc.tab_switched = mspl_page.switch_tab(1)
+            mspl_page.ajax_preloader_wait("Loading patient dashboard after clicking on random patient in " + mspl_type)
 
             # patient dashboard is here,
             if patient_dashboard_page.is_patient_dashboard_opened():
@@ -90,8 +97,10 @@ class TestPatientDashboard:
                                                      status="STARTED")
                 rc.test_page_url = driver.current_url
             else:
-                config_assists.add_log_update("Failed to open patient dashboard after clicking on random patient in mspl page", driver=driver, status="FAILED")
-                pytest.fail("Failed to open patient dashboard after clicking on random patient in mspl page")
+                config_assists.add_log_update("Failed to open patient dashboard after clicking on random patient in " + mspl_type, driver=driver, status="FAILED")
+                if rc.tab_switched:
+                    rc.tab_switched = patient_dashboard_page.switch_tab_and_close_current()
+                pytest.fail("Failed to open patient dashboard after clicking on random patient in " + mspl_type)
 
 
             # F_04_01 : Validate Demographic information display for member
