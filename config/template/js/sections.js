@@ -1,110 +1,137 @@
 /* ============================================================
    sections.js
-   Suite accordion + detail panel: show details, prev/next
-   navigation, collapse/expand, keyboard nav.
+   Test/case accordions, result filter, search, previous/next
+   case navigation and jumping to a lane, test or case by id.
    ============================================================ */
 
-let currentDetailRow = null;
+RTVS.sectionState = { filter: "all", query: "" };
 
-/* ---------- ACCORDION ---------- */
-function toggleSection(header){
-    const section = header.parentElement;
-    const layout  = header.closest('.details-layout');
-    const isOpening = !section.classList.contains('open');
+RTVS.setExpanded = function (head, expanded) {
+    if (!head) return;
+    head.setAttribute("aria-expanded", expanded ? "true" : "false");
+    var body = head.nextElementSibling;
+    if (body) body.hidden = !expanded;
+};
 
-    document.querySelectorAll('.section').forEach(s=>{ if(s!==section) s.classList.remove('open'); });
-    section.classList.toggle('open');
+RTVS.applySectionFilter = function () {
+    var state = RTVS.sectionState;
+    var query = state.query;
+    var narrowing = state.filter !== "all" || query !== "";
+    var anyVisible = false;
 
-    if(!isOpening){
-        layout.classList.remove('active');
-        currentDetailRow = null;
+    RTVS.$$(".lane").forEach(function (lane) {
+        var laneVisible = false;
+
+        RTVS.$$(".test", lane).forEach(function (test) {
+            var testName = (RTVS.$(".test-name", test).textContent || "").toLowerCase();
+            var nameMatch = query !== "" && testName.indexOf(query) !== -1;
+            var cases = RTVS.$$(".case", test);
+            var visibleCases = 0;
+
+            cases.forEach(function (c) {
+                var outcomeOk = state.filter === "all" || c.dataset.outcome === state.filter;
+                var textOk = query === "" || nameMatch || (c.dataset.search || "").indexOf(query) !== -1;
+                c.hidden = !(outcomeOk && textOk);
+                if (!c.hidden) visibleCases++;
+            });
+
+            var testOutcomeMatch = state.filter === "all" ? !cases.length : test.dataset.outcome === state.filter;
+            var testVisible = visibleCases > 0 || (testOutcomeMatch && (query === "" || nameMatch));
+            test.hidden = !testVisible;
+            if (testVisible) laneVisible = true;
+            if (narrowing && testVisible) RTVS.setExpanded(RTVS.$(".test-head", test), true);
+        });
+
+        var hasTests = RTVS.$$(".test", lane).length > 0;
+        lane.hidden = narrowing ? !laneVisible : false;
+        if (!lane.hidden && (laneVisible || !hasTests)) anyVisible = true;
+    });
+
+    document.getElementById("noMatches").hidden = anyVisible || !narrowing;
+};
+
+RTVS.setFilter = function (filter) {
+    RTVS.sectionState.filter = filter;
+    RTVS.$$(".seg").forEach(function (b) { b.classList.toggle("active", b.dataset.filter === filter); });
+    RTVS.applySectionFilter();
+};
+
+RTVS.resetFilters = function () {
+    RTVS.sectionState.query = "";
+    document.getElementById("caseSearch").value = "";
+    RTVS.setFilter("all");
+};
+
+RTVS.flash = function (el) {
+    el.classList.remove("flash");
+    void el.offsetWidth;
+    el.classList.add("flash");
+};
+
+/* Opens Sections at a lane, test or case uid (e.g. "l1", "l1-t2", "l1-t2-c3"). */
+RTVS.openTarget = function (uid) {
+    var el = document.getElementById(uid);
+    if (!el) return;
+    if (RTVS.currentPage !== "sections") RTVS.showPage("sections", true);
+    var hiddenByFilter = [el, el.closest(".test"), el.closest(".lane")].some(function (x) { return x && x.hidden; });
+    if (hiddenByFilter) RTVS.resetFilters();
+
+    var test = el.classList.contains("test") ? el : el.closest(".test");
+    if (test) RTVS.setExpanded(RTVS.$(".test-head", test), true);
+    if (el.classList.contains("case")) RTVS.setExpanded(RTVS.$(".case-head", el), true);
+
+    requestAnimationFrame(function () {
+        el.scrollIntoView({ behavior: "smooth", block: el.classList.contains("lane") ? "start" : "center" });
+        RTVS.flash(el);
+    });
+};
+
+RTVS.stepCase = function (fromCase, step) {
+    var visible = RTVS.$$(".case").filter(function (c) {
+        return !c.hidden && !c.closest(".test").hidden && !c.closest(".lane").hidden;
+    });
+    var index = visible.indexOf(fromCase);
+    var next = visible[index + step];
+    if (!next) {
+        RTVS.toast(step > 0 ? "This is the last case" : "This is the first case");
+        return;
     }
+    RTVS.setExpanded(RTVS.$(".case-head", fromCase), false);
+    RTVS.openTarget(next.id);
+};
 
-    const panel = layout.querySelector('.details-panel');
-    if(panel) panel.querySelectorAll('.case-detail').forEach(e=>e.style.display='none');
-}
+RTVS.initSections = function () {
+    var page = document.getElementById("page-sections");
 
-/* ---------- SHOW A TEST CASE ---------- */
-function showDetails(id, el){
-    try {
-        const layout  = el.closest('.details-layout');
-        const panel   = layout.querySelector('.details-panel');
-        const content = panel.querySelector('.detail-content');
-
-        layout.classList.add('active');
-        currentDetailRow = el;
-
-        layout.querySelectorAll('.pkg').forEach(p=>p.classList.remove('active'));
-        el.classList.add('active');
-
-        /* always expand when opening a new case */
-        layout.classList.remove('panel-collapsed');
-        document.getElementById('detailCollapseBtn').textContent = 'Hide ▸';
-
-        content.querySelectorAll('.case-detail').forEach(e=>e.style.display='none');
-        const emptyMsg = content.querySelector('.empty-state');
-        if(emptyMsg) emptyMsg.style.display='none';
-
-        const selectedId = 'detail-' + id;
-        const selected = content.querySelector('#' + CSS.escape(selectedId));
-
-        if(selected){
-            selected.style.display='block';
-            content.scrollTop = 0;
-        } else {
-            console.warn('showDetails: no matching element for id', selectedId);
-            /* replace ONLY the body, keep the nav bar intact */
-            content.innerHTML =
-                '<div class="empty-state" style="position:static;transform:none;padding:20px;color:#94a3b8;">'
-                + 'Could not load details for this test case (id: ' + selectedId + ')</div>';
+    page.addEventListener("click", function (e) {
+        var head = e.target.closest(".test-head, .case-head");
+        if (head) {
+            RTVS.setExpanded(head, head.getAttribute("aria-expanded") !== "true");
+            return;
         }
+        var stepBtn = e.target.closest("[data-step]");
+        if (stepBtn) {
+            RTVS.stepCase(stepBtn.closest(".case"), parseInt(stepBtn.dataset.step, 10));
+            return;
+        }
+        var seg = e.target.closest(".seg");
+        if (seg) RTVS.setFilter(seg.dataset.filter);
+    });
 
-        updateDetailNav();
-    } catch(err){
-        console.error('showDetails failed:', err);
-    }
-}
+    var search = document.getElementById("caseSearch");
+    var timer = null;
+    search.addEventListener("input", function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+            RTVS.sectionState.query = search.value.trim().toLowerCase();
+            RTVS.applySectionFilter();
+        }, 150);
+    });
 
-/* ---------- PREV / NEXT WITHIN THE OPEN SUITE ---------- */
-function siblingRows(){
-    if(!currentDetailRow) return [];
-    return Array.from(currentDetailRow.closest('.section-body').querySelectorAll('.pkg'));
-}
-
-function detailNav(dir){
-    const rows = siblingRows();
-    if(!rows.length) return;
-    const idx = rows.indexOf(currentDetailRow);
-    const target = rows[idx + dir];
-    if(target){
-        target.click();
-        target.scrollIntoView({block:'nearest'});
-    }
-}
-
-function updateDetailNav(){
-    const rows  = siblingRows();
-    const label = document.getElementById('detailNavLabel');
-    const prev  = document.getElementById('detailPrevBtn');
-    const next  = document.getElementById('detailNextBtn');
-    if(!rows.length){ label.textContent = 'Test — of —'; prev.disabled = next.disabled = true; return; }
-    const idx = rows.indexOf(currentDetailRow);
-    label.textContent = `Test ${idx+1} of ${rows.length}`;
-    prev.disabled = (idx <= 0);
-    next.disabled = (idx >= rows.length - 1);
-}
-
-/* ---------- COLLAPSE / EXPAND ---------- */
-function toggleDetailPanel(){
-    const layout = document.querySelector('.details-layout');
-    const btn = document.getElementById('detailCollapseBtn');
-    const collapsed = layout.classList.toggle('panel-collapsed');
-    btn.textContent = collapsed ? '‹' : 'Collapse ▸';
-}
-/* ---------- KEYBOARD NAV (Sections page only) ---------- */
-document.addEventListener('keydown', e=>{
-    if(document.getElementById('detailsSection').style.display !== 'block') return;
-    if(!currentDetailRow) return;
-    if(e.key === 'ArrowDown'){ e.preventDefault(); detailNav(1); }
-    else if(e.key === 'ArrowUp'){ e.preventDefault(); detailNav(-1); }
-});
+    document.getElementById("expandAll").addEventListener("click", function () {
+        RTVS.$$(".test:not([hidden]) > .test-head", page).forEach(function (h) { RTVS.setExpanded(h, true); });
+    });
+    document.getElementById("collapseAll").addEventListener("click", function () {
+        RTVS.$$(".test-head, .case-head", page).forEach(function (h) { RTVS.setExpanded(h, false); });
+    });
+};

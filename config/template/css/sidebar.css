@@ -1,104 +1,141 @@
 /* ============================================================
    sidebar.css
-   Sidebar container, toggle, logo, nav menu, collapsed state,
-   and the fixed top-right profile icon.
+   Dark green sidebar matching the controller app: brand, MENU
+   label, nav items, theme toggle and the account box.
    ============================================================ */
 
-.sidebar{
-    position:fixed;
-    top:0; left:0;
-    width:280px;
-    height:100vh;
-    background:linear-gradient(180deg,#0f172a 0%,#111f3f 100%);
-    border-right:1px solid rgba(148,163,184,0.25);
-    padding:16px 14px;
-    display:flex;
-    flex-direction:column;
-    overflow-y:auto;
-    overflow-x:hidden;
-    border-top-right-radius:16px;
-    border-bottom-right-radius:16px;
-    box-shadow:8px 0 24px rgba(2,6,23,0.45);
-    z-index:100;
+.sidebar {
+    width: 260px;
+    flex: none;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 18px 14px;
+    background: var(--side-bg);
+    color: var(--side-text);
+    transition: width 0.25s ease;
+    overflow: hidden;
+    z-index: 30;
 }
 
-/* ---------- TOGGLE BUTTON ---------- */
-.sidebar .toggle-btn{
-    border:none; border-radius:10px;
-    width:40px; height:40px;
-    display:flex; align-items:center; justify-content:center;
-    color:#dbeafe;
-    background:rgba(30,64,175,0.18);
-    margin-bottom:12px; cursor:pointer;
-    transition:all 0.2s ease;
-    box-shadow:inset 0 0 0 1px rgba(96,165,250,0.22);
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 18px; }
+.brand-logo { width: 40px; height: 40px; object-fit: contain; flex: none; }
+.brand-mark {
+    width: 40px; height: 40px; flex: none;
+    border-radius: 10px;
+    display: grid; place-items: center;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
 }
-.sidebar .toggle-btn:hover{ background:rgba(37,99,235,0.28); transform:translateY(-1px); }
+.brand-title { font-size: 18px; font-weight: 700; color: #ffffff; letter-spacing: 0.02em; }
+.brand-sub { font-size: 12.5px; color: var(--side-muted); }
 
-/* ---------- LOGO / HEADER ---------- */
-.logo-header{
-    display:flex; flex-direction:column;
-    align-items:center; justify-content:center;
-    padding:25px 10px; text-align:center;
-    cursor:pointer; border-radius:12px;
-    margin:0 0 8px 0; border:none; background:transparent;
-}
-.logo-header img{
-    width:180px; object-fit:contain; margin-bottom:18px;
-    transition:transform 0.35s ease, filter 0.35s ease;
-    filter:drop-shadow(0 0 10px rgba(99,102,241,0.35));
-}
-.logo-header:hover img{ transform:scale(1.15); filter:drop-shadow(0 0 20px rgba(99,102,241,0.7)); }
-.logo-header h2:first-of-type{ font-size:22px; font-weight:700; color:#e5e7eb; margin:0; }
-.logo-header h2:last-of-type{
-    font-size:18px; font-weight:600; margin-top:5px;
-    background:linear-gradient(90deg,#22c55e,#06b6d4);
-    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
-    letter-spacing:0.5px;
+.side-section {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--side-section);
+    padding: 6px 10px 8px;
 }
 
-/* ---------- NAV MENU ---------- */
-.nav-menu{ margin-top:8px; display:flex; flex-direction:column; gap:4px; }
-.sidebar .nav-item{
-    margin-bottom:0; border-radius:10px;
-    font-size:15px; font-weight:600; letter-spacing:0.2px;
-    color:#cbd5e1; border:1px solid transparent;
-    transition:all 0.2s ease; padding:12px;
-    display:flex; align-items:center; gap:10px; cursor:pointer;
+.nav { display: flex; flex-direction: column; gap: 4px; }
+.nav-item, .theme-toggle {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: var(--side-text);
+    text-decoration: none;
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
 }
-.sidebar .nav-item:hover{
-    background:rgba(30,64,175,0.24); color:#f8fafc;
-    border-color:rgba(96,165,250,0.25); transform:translateX(2px);
+.nav-item svg, .theme-toggle svg { width: 19px; height: 19px; fill: currentColor; flex: none; }
+.nav-item:hover, .theme-toggle:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
+.nav-item.active { background: var(--accent); color: #ffffff; }
+.nav-item.active::before {
+    content: "";
+    position: absolute; left: -14px; top: 8px; bottom: 8px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: #7fd69a;
 }
-.sidebar .nav-item.active{
-    background:var(--brand-soft); border-color:#93c5fd; color:#e2e8f0;
-    box-shadow:0 6px 16px rgba(30,64,175,0.25);
+.nav-badge {
+    margin-left: auto;
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--bad-dot);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-align: center;
 }
-.nav-icon{ width:18px; text-align:center; opacity:0.9; }
-.nav-label{ white-space:nowrap; }
 
-/* ---------- COLLAPSED STATE ---------- */
-.sidebar.collapsed{ width:68px; padding:12px 8px; }
-.sidebar.collapsed + .main{ margin-left:68px; width:calc(100% - 68px); }
-.sidebar.collapsed .toggle-btn{
-    background:rgba(59,130,246,0.32);
-    box-shadow:inset 0 0 0 1px rgba(125,211,252,0.45);
-}
-.sidebar.collapsed .nav-menu,
-.sidebar.collapsed .logo-header{ display:none; }
+.side-spacer { flex: 1; }
 
-/* ---------- PROFILE ICON (fixed top-right, own class) ---------- */
-.profile-icon{
-    position:fixed; top:14px; right:18px; z-index:1200;
-    width:60px; height:60px; overflow:hidden;
-    display:flex; align-items:center; justify-content:center;
-    border-radius:999px;
-    background:rgba(29,78,216,0.2);
-    border:1px solid rgba(96,165,250,0.35);
-    color:#dbeafe; cursor:pointer;
-    transition:background 0.2s ease;
+.theme-toggle { width: 100%; margin-bottom: 10px; }
+.theme-toggle .icon-sun { display: none; }
+html[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+html[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+
+.account-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: inherit;
+    text-decoration: none;
+    transition: background 0.15s ease;
 }
-.profile-icon img{ width:100%; height:100%; object-fit:cover; border-radius:50%; }
-.profile-icon:hover{ background:rgba(30,64,175,0.35); }
-.profile-icon svg{ transition:0.3s; }
-.profile-icon:hover svg{ transform:scale(1.1); filter:drop-shadow(0 0 6px #00E5FF); }
+.account-box:hover { background: rgba(255, 255, 255, 0.10); }
+.account-text { min-width: 0; }
+.account-name { color: #ffffff; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account-hint { color: var(--side-muted); font-size: 12px; }
+
+.avatar {
+    width: 36px; height: 36px; flex: none;
+    border-radius: 50%;
+    display: inline-grid; place-items: center;
+    background: var(--accent);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 13.5px;
+    text-decoration: none;
+    letter-spacing: 0.02em;
+}
+.avatar-sm { width: 34px; height: 34px; font-size: 12.5px; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.avatar-sm:hover { transform: scale(1.08); box-shadow: 0 0 0 3px var(--select-bg); }
+.avatar-lg { width: 64px; height: 64px; font-size: 22px; }
+
+/* Collapsed: icons only */
+.app.collapsed .sidebar { width: 72px; }
+.app.collapsed .brand-text,
+.app.collapsed .nav-label,
+.app.collapsed .side-section,
+.app.collapsed .account-text { display: none; }
+.app.collapsed .nav-badge { position: absolute; top: 2px; right: 2px; min-width: 0; padding: 0 5px; font-size: 10px; }
+.app.collapsed .account-box { justify-content: center; padding: 8px 0; }
+.app.collapsed .nav-item, .app.collapsed .theme-toggle { justify-content: center; padding: 10px 0; }
+
+@media (max-width: 860px) {
+    .sidebar { width: 72px; }
+    .brand-text, .nav-label, .side-section, .account-text { display: none; }
+    .nav-item, .theme-toggle { justify-content: center; padding: 10px 0; }
+    .nav-badge { position: absolute; top: 2px; right: 2px; min-width: 0; padding: 0 5px; font-size: 10px; }
+    .account-box { justify-content: center; padding: 8px 0; }
+}
