@@ -72,7 +72,7 @@
 
     <!-- ===================== SIDEBAR ===================== -->
     <aside class="sidebar" id="sidebar">
-        <div class="brand">
+        <a class="brand" href="#snake" data-page="snake" aria-label="RTVS">
             {% if icon_name %}
                 <img class="brand-logo" src="assets/icons/{{ icon_name }}" alt="RTVS logo">
             {% else %}
@@ -82,7 +82,7 @@
                 <div class="brand-title">RTVS</div>
                 <div class="brand-sub">Test report</div>
             </div>
-        </div>
+        </a>
 
         <div class="side-section">Menu</div>
         <nav class="nav" aria-label="Report sections">
@@ -102,10 +102,6 @@
             <a class="nav-item" href="#profile" data-page="profile">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2.2c-3 0-9 1.5-9 4.5V21h18v-2.3c0-3-6-4.5-9-4.5z"/></svg>
                 <span class="nav-label">Profile</span>
-            </a>
-            <a class="nav-item" href="#snake" data-page="snake">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 6H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1zm-10 7H8v3H6v-3H3v-2h3V8h2v3h3v2zm4.5 2a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-3a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>
-                <span class="nav-label">Snake</span>
             </a>
         </nav>
 
