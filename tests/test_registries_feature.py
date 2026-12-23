@@ -63,7 +63,7 @@ class TestRegistries:
             analytics_landing_page = AnalyticsLandingPage(driver)
 
             # ---------------- F_02_01: Validate Analytics Deeplink button ----------------
-            # Click the Analytics deeplink and check that the Analytics landing page opens in a new tab.
+            # Click the Analytics deeplink and check that the Analytics Quality Overview page opens in a new tab.
             print("Starting test case F_02_01: Validate Analytics Deeplink button")
             config_assists.add_log_heartbeat("Starting test case F_02_01: Validate Analytics Deeplink button", driver=driver,
                                              status="STARTED")
@@ -84,19 +84,19 @@ class TestRegistries:
                     message="Switched to new tab after clicking on Analytics Deeplink button",
                     driver=driver)
 
-                # Check analytics landing page is opened
-                if analytics_landing_page.is_analytics_landing_page_opened():
+                # Check analytics Quality Overview page is opened
+                if analytics_landing_page.is_quality_overview_page_opened():
                     config_assists.add_log_test_case(
                         message="Validate Analytics Deeplink button",
                         test_case_id="F_02_01",
                         status='PASSED', driver=driver,
-                        comment="Clicked on Analytics deeplink and the Analytics landing page opened successfully in a new tab, deeplink seems to be working fine.")
+                        comment="Clicked on Analytics deeplink and the Analytics Quality Overview page opened successfully in a new tab, deeplink seems to be working fine.")
                 else:
                     config_assists.add_log_test_case(
                         message="Validate Analytics Deeplink button",
                         test_case_id="F_02_01",
                         status='FAILED', driver=driver,
-                        comment="Clicked on Analytics deeplink but the Analytics landing page (Recently Used section) did not load in the new tab, deeplink seems to be broken.")
+                        comment="Clicked on Analytics deeplink but the Analytics Quality Overview page (heading and chart) did not load in the new tab, deeplink seems to be broken.")
                     failed_cases += 1
 
                 # Close the analytics tab and switch back to original tab

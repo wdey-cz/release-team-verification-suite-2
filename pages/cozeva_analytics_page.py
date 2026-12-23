@@ -26,6 +26,8 @@ class AnalyticsLandingPage(BasePage):
     RECENTLY_USED_CARDS=(By.XPATH, '//div[text()="Recently Used"]//parent::li//child::div[contains(@class,"horizontal_list_renderer") and @id="items"]//child::div[@class="sm_card card hoverable "]')
     RECENTLY_USED_SCROLLER=(By.XPATH,'//div[text()="Recently Used"]//parent::li//child::i')
     WORKSHEETS=(By.XPATH, "//tr[@class='sm_list_row']//child::td[1]")
+    QUALITY_OVERVIEW_HEADING = (By.XPATH, '//div[contains(@class,"sm_panel_heading") and normalize-space()="Quality - Quality Overview"]')
+    WORKSHEET_CHART = (By.CSS_SELECTOR, "#chart_breadcrumb_container div.sm_chart")
 
     def __init__(self, driver):
         super().__init__(driver)
@@ -60,6 +62,26 @@ class AnalyticsLandingPage(BasePage):
                 return False
         except Exception as e:
             print("[ERROR] Error while checking if analytics landing page is opened:", str(e))
+            traceback.print_exc()
+            return False
+
+    def is_quality_overview_page_opened(self):
+        """
+        Required by F_02_01. The registry Analytics deeplink opens the
+        Quality Overview worksheet directly instead of the landing page.
+        Returns True when the "Quality - Quality Overview" heading and the worksheet chart are shown.
+        """
+        try:
+            self.ajax_preloader_wait("Waiting for Quality Overview to load")
+            if not self.is_element_visible(self.QUALITY_OVERVIEW_HEADING):
+                print("[ERROR] Quality Overview page not opened: 'Quality - Quality Overview' heading not found")
+                return False
+            if not self.is_element_present(self.WORKSHEET_CHART):
+                print("[ERROR] Quality Overview page not opened: worksheet chart not found")
+                return False
+            return True
+        except Exception as e:
+            print("[ERROR] Error while checking if Quality Overview page is opened:", str(e))
             traceback.print_exc()
             return False
 
