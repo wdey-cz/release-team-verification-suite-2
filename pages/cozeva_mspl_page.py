@@ -1,3 +1,4 @@
+import re
 import traceback
 
 from core.base_page import BasePage
@@ -41,6 +42,10 @@ class CozevaMSPLPage(BasePage):
         "Office Admin Provider Delegate": ("Provider MSPL",),
         "Provider": ("Provider MSPL",),
     }
+
+    # Some clients show patient names double masked as two 32-character hex hashes, e.g. "<hash>, <hash>".
+    # These cannot be found through global search.
+    DOUBLE_MASKED_NAME_PATTERN = re.compile(r"[0-9a-f]{32}\s*,\s*[0-9a-f]{32}", re.IGNORECASE)
 
 
 

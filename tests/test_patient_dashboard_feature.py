@@ -299,7 +299,7 @@ class TestPatientDashboard:
                 "Immunizations": patient_dashboard_page.immunization_table_has_data,
                 "Labs": patient_dashboard_page.labs_table_has_data,
                 "Medications": patient_dashboard_page.medication_table_has_data,
-                "Problem List": patient_dashboard_page.problem_list_table_has_data,
+                "Problems": patient_dashboard_page.problem_list_table_has_data,
                 "Procedures": patient_dashboard_page.procedures_table_has_data,
                 "Vitals": patient_dashboard_page.vitals_table_has_data
             }

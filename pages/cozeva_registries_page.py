@@ -21,6 +21,7 @@ class CozevaRegistriesPage(BasePage):
     REGISTRIES_BASE_URL = "/registries?"
 
     HCC_LOBS = ['Medicare']
+    OVERALL_RATING_TREND_LOBS = ['Medicare']
 
     #Locators
     REGISTRIES_KEBAB = (By.XPATH, "//a[@data-target='datatable_filter_dropdown_metric_scorecard']")
@@ -53,6 +54,7 @@ class CozevaRegistriesPage(BasePage):
     SUMMARY_HCC_SCORE = (By.XPATH, "//div[contains(@class, 'registry_header_panel')]//div[contains(text(), 'HCC')]/following-sibling::div")
 
     CONTINUOUS_ENROLLMENT_CHECKBOX = (By.XPATH, "//input[@id='conti_enroll']")
+    CONTINUOUS_ENROLLMENT_TOGGLE = (By.CSS_SELECTOR, ".cont_disc_toggle")
 
     NO_MEASURES_AVAILABLE: Literal["NO_MEASURES_AVAILABLE"] = "NO_MEASURES_AVAILABLE"
     REGISTRY_EMPTY_STATE = (By.ID, "empty-registries-container")
@@ -378,22 +380,27 @@ class CozevaRegistriesPage(BasePage):
 
     # PURPOSE : Toggle the Continuous Enrollment checkbox on the registries page. If the checkbox is already in the desired state, it will not click it again.
     # PARAMETER : status (bool) - True to check the checkbox, False to uncheck it. Default is True (checked).
+    # RETURN : True if the checkbox ends in the requested state, otherwise False.
     def toggle_continuous_enrollment_checkbox(self, status = True):
         try:
             checkbox = self.find_element(self.CONTINUOUS_ENROLLMENT_CHECKBOX, timeout=10)
-            if checkbox:
-                is_checked = checkbox.is_selected()
-                if is_checked != status:
-                    self.click_element(self.CONTINUOUS_ENROLLMENT_CHECKBOX, timeout=1)
-                    print(f"Continuous Enrollment checkbox toggled to {'checked' if status else 'unchecked'}.")
-                    self.ajax_preloader_wait("Waiting for page to reload after toggling Continuous Enrollment checkbox.")
-                else:
-                    print(f"Continuous Enrollment checkbox is already in the desired state: {'checked' if status else 'unchecked'}.")
-            else:
+            if not checkbox:
                 print("Continuous Enrollment checkbox element not found.")
+                return False
+            if checkbox.is_selected() == status:
+                print(f"Continuous Enrollment checkbox is already in the desired state: {'checked' if status else 'unchecked'}.")
+                return True
+
+            # The input is visually hidden; the visible toggle is what the user clicks.
+            self.click_element(self.CONTINUOUS_ENROLLMENT_TOGGLE, timeout=10)
+            self.ajax_preloader_wait("Waiting for page to reload after toggling Continuous Enrollment checkbox.")
+            is_checked = self.find_element(self.CONTINUOUS_ENROLLMENT_CHECKBOX, timeout=10).is_selected()
+            print(f"Continuous Enrollment checkbox is now {'checked' if is_checked else 'unchecked'}.")
+            return is_checked == status
         except Exception as e:
             print("Error while toggling Continuous Enrollment checkbox:", str(e))
             traceback.print_exc()
+            return False
 
     def fetch_num_den_from_registry(
         self, lob: str | None = None

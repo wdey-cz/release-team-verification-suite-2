@@ -9,6 +9,7 @@ The objective is reliable and repeatable verification of application behavior ac
 ## 2. Working agreement
 
 - Read the relevant implementation and any more specific AGENTS.md before editing. The checked-out code, package configuration and CI workflow take precedence over outdated README examples.
+- Always read `docs/TEST_FILE_STRUCTURE.md` before writing, editing or reviewing any file in `tests/`. It defines the required feature test file structure.
 - Begin by checking `git status --short` and the relevant diff. Preserve the user's existing changes; do not reset, stash, rebase, overwrite or revert unrelated work.
 - Make the smallest coherent change that solves the requested problem. Do not modernize or restructure unrelated modules without an explicit request.
 - For a feature or fix, trace the complete affected path: page object, test, fixtures/configuration, package registration, runner, logging, persistence, GUI and distribution wherever applicable.
@@ -23,6 +24,7 @@ The objective is reliable and repeatable verification of application behavior ac
 | --- | --- |
 | `pages/` | Cozeva Page Object Model implementations, locators and browser interaction methods |
 | `tests/` | pytest feature suites, business assertions, subcase logging and test package markers |
+| `docs/TEST_FILE_STRUCTURE.md` | Required structure for feature test files; mandatory reading before any `tests/` change |
 | `core/base_page.py` | Shared browser interaction and page utilities |
 | `core/wait_helpers.py` | Shared wait behavior |
 | `core/driver_factory.py` | WebDriver creation, browser options and Chrome profile handling |
@@ -85,6 +87,8 @@ Feature suites include patient dashboard, registries, sidebar, app tray, analyti
 ## 6. Writing feature tests
 
 Follow neighboring `tests/test_*_feature.py` files and their fixtures. Typical tests use the existing `session_driver`, `config_assists`, run configuration and page objects.
+
+The required file and case-block structure is defined in [docs/TEST_FILE_STRUCTURE.md](docs/TEST_FILE_STRUCTURE.md). Where it differs from this section, it takes precedence. In particular, write the full `add_log_test_case(...)` call in every pass and fail branch instead of the shared `status` variable shown in the example below, and print every heartbeat and update.
 
 1. Obtain run configuration through the existing helper.
 2. Initialize the relevant page objects with the fixture-provided driver.
