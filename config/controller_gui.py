@@ -2691,7 +2691,7 @@ class ControllerWindow(QtWidgets.QMainWindow):
             reports_dir.mkdir(parents=True, exist_ok=True)
 
             template_dir = Path(__file__).parent / "template"
-            icon_path = str((Path.cwd() / "assets" / "CombinedCo_RTVS2_logo.png").resolve()).replace("\\", "/")
+            icon_path = Config.RTVS_ASSETS_DIR / "CombinedCo_RTVS2_logo_cropped_textless.png"
 
             generator = ReportGenerator(
                 db=self._db(),
@@ -2702,7 +2702,9 @@ class ControllerWindow(QtWidgets.QMainWindow):
             output_path = generator.generate_html(
                 run_id=run_id,
                 output_dir=reports_dir,
-                icon_path=icon_path
+                icon_path=icon_path,
+                theme=CURRENT_THEME,
+                operator=os.environ.get("CS2_RTVS_User"),
             )
 
             webbrowser.open(str(output_path))

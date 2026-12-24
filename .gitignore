@@ -5,8 +5,8 @@ __pycache__/
 /.venv/
 /.pytest_cache/
 /.reports/
-
-
+/reports/
+patches/decouple_first_time_setup.patch
 
 # File upload sample files: kept locally, not committed
 /assets/sample.*

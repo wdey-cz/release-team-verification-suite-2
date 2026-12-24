@@ -1,0 +1,136 @@
+# RTVS2 Test and Page-Object Catalog
+
+## Catalog scope and status
+
+This catalog describes checked-in declarations, not test results. No test was run and no live application was accessed. The source defines 12 test modules, 21 pytest test-function definitions, and 22 instances if the two-parameter `test_search_suggestions` is counted separately. It also contains 25 page-object Python files and 37 class declarations. Some IDs are computed at runtime; where the audit evidence did not establish the full generated set, that limitation is stated rather than guessed.
+
+The test fixtures can initialize a shared browser, use configured credentials, wait for MFA, select customer context and masquerade. Review `conftest.py` and the target test before collection or execution. In particular, test modules covering file upload/support tickets, export requests, downloads and report workbooks may mutate state or create local files.
+
+## Test-function inventory
+
+`logged_in_driver`/`session_driver` naming and behavior differ by fixture and test usage. The shared lifecycle is in `conftest.py:39-63,151-218`; an autouse fixture invokes session setup/teardown around tests, and another sets per-test context. Common CLI options include client ID, user role/name, lane ID and RTVS run ID (`conftest.py:231-268`). Tests normally log logical cases through `ConfigAssists`; pytest function outcomes and logical case outcomes are separate.
+
+| Test module / function | Markers | Logical case IDs or data | Verified intent / caveat |
+|---|---|---|---|
+| `tests/test_sidebar_feature.py::test_support_sidebar` (line 18) | Function: `SupportSidebar`; class: `CozevaComboPack1`, `SidebarTestPackage` | `F_01_01`, `F_01_02` (66-166) | Validate support-role sidebar options/navigation. |
+| `tests/test_sidebar_feature.py::test_practice_sidebar` (line 198) | Function: `PracticeSidebar`; class: `CozevaComboPack1`, `SidebarTestPackage` | `F_01_03`, `F_01_04` (280-385) | Validate practice-role sidebar behavior. |
+| `tests/test_sidebar_feature.py::test_provider_sidebar` (line 411) | Function: `ProviderSidebar`; class: `CozevaComboPack1`, `SidebarTestPackage` | `F_01_05`, `F_01_06` (501-606) | Validate provider-role sidebar behavior. |
+| `tests/test_registries_feature.py::test_support_registries` (line 18) | Function: `SupportRegistries`; class: `CozevaComboPack1`, `RegistriesTestPackage` | Active: `F_02_02`-`F_02_07`, `F_02_09`, `F_02_10`, `F_02_13` (131-468). `F_02_01` only appears in commented-out code (77-90). | Support registries/filter/measure interactions. |
+| `tests/test_global_search_feature.py::test_global_search` (line 19) | Function: `GlobalSearch`; class: `CozevaComboPack1`, `GlobalSearchTestPackage` | `F_03_01`-`F_03_06` (106-389) | Search and validate results across supported result categories. |
+| `tests/test_patient_dashboard_feature.py::test_patient_dashboard` (line 22) | Function: `PatientDashboard`; class: `CozevaComboPack1`, `PatientDashboardTestPackage` | `F_04_01`-`F_04_07` (104-438) | Dashboard measures/history/care context and related validations. |
+| `tests/test_analytics.py::test_analytics_page` (line 19) | Function: `AnalyticsLandingPage`; class: `AnalyticsTestPackage` | `F_06_01` Validate Analytics Page Load; `F_06_02` Validate Recently Used Section; `F_06_04` Validate Worksheet Count; `F_06_05` Capture Worksheet Names (comments at 36, 88, 140, 203). | Landing page and worksheet list checks. No `F_06_03` active ID was found in the retained scan. |
+| `tests/test_analytics.py::test_analytics_worksheets_for_current_year` (line 311) | No function marker observed | `WS_{i + 1:02}` (e.g. `WS_01`, `WS_02`); count depends on runtime iteration (529, 568). | Worksheet-level year/filter/drilldown validation. Exact run count is data-dependent and was not executed. |
+| `tests/test_general_navigations.py::test_supportRegistryNavs` (line 45) | Function: `SupportRegistryNavs`; class: `CozevaComboPack1`, `GeneralNavPackage` | `F_09_01`-`F_09_05` (116-353) | Support-role navigation across registry/sidebar destinations. |
+| `tests/test_general_navigations.py::test_practiceRegistryNavs` (line 385) | Function: `PracticeRegistryNavs`; class: `CozevaComboPack1`, `GeneralNavPackage` | `F_09_06`-`F_09_09` (451-598) | Practice-role navigation. |
+| `tests/test_general_navigations.py::test_providerRegistryNavs` (line 630) | Function: `ProviderRegistryNavs`; class: `CozevaComboPack1`, `GeneralNavPackage` | `F_09_10`-`F_09_12` (687-776) | Provider-role navigation. |
+| `tests/test_apptray_feature.py::test_apptray_options` (line 37) | Class: `CozevaComboPack1`, `ApptrayTestPackage` | `F_10_01`, `F_10_02_01`-`F_10_02_13` (68-703) | App-tray options and access/availability. A locked app can be a valid expected unavailable state. |
+| `tests/test_export_dashboard_feature.py::test_support_export_dashboard` (line 15) | Function: `SupportExportDashboard`; class: `ExportDashboardTestPackage` | IDs are passed as variables at lines 84, 99 and generated by helpers. Full concrete set/template was not retained in this inspection; do not infer it. | Export dashboard, statuses, validation, skips and UI. May create export requests/downloads. Some no-CSV/rules branches are handled conditionally (340-399). |
+| `tests/test_file_upload_feature.py::test_support_file_upload` (line 14) | Function: `SupportFileUpload`; class: `FileUploadTestPackage` | IDs are passed as variables (69); explicit branches compare `F_12_18_5` (164) and `F_12_19_1` (207); row-based `F_12_*` values are generated (373-375). Full expanded set is data-dependent and not verified. | Upload sample file(s), create/support ticket, inspect/list/delete test tickets, download attachments and reply. Can mutate application state. |
+| `tests/test_hcc_v28_feature.py::test_hcc_v28_validation` (line 28) | Class: `HCCV28ValidationPackage` | `HCC_V28_99` (110, 118) | HCC v28 validation; requires a selected client context as stated in the test (line 41), and writes a report workbook. |
+| `tests/test_home_page.py::test_home_page_loads` (line 26) | Function: `HomePageSearchRegressionPackage`, `HomePageLanguagesRegressionPackage`; class: `smoke`, `HomePageComboPack1` | No internal logical ID found. | Page-load check. |
+| `tests/test_home_page.py::test_search_suggestions` (line 76) | Function: `HomePageSearchRegressionPackage`; class: `smoke`, `HomePageComboPack1` | Parametrized with `India` and `Australia` (parameter declaration at 75). No internal ID found. | Search suggestion behavior. |
+| `tests/test_home_page.py::test_click_search_suggestion` (line 118) | Function: `HomePageSearchRegressionPackage`; class: `smoke`, `HomePageComboPack1` | No internal logical ID found. | Selecting a search suggestion. |
+| `tests/test_home_page.py::test_top_languages_displayed` (line 165) | Function: `HomePageLanguagesRegressionPackage`; class: `smoke`, `HomePageComboPack1` | No internal logical ID found. | Display of top-language options. |
+| `tests/test_home_page.py::test_click_top_language` (line 207) | Function: `HomePageLanguagesRegressionPackage`; class: `smoke`, `HomePageComboPack1` | No internal logical ID found. | Selecting a language option. |
+| `tests/test_analytics_feature.py::test_quality_overview_wb` (line 8) | Class: `CozevaComboPack2`, `AnalyticsTestPackage` | No internal logical ID found. | Analytics quality-overview workbook. |
+
+### Package/marker reconciliation
+
+- `pytest.ini:22-43` registers ComboPack1/2, sidebar, registries, global search, patient dashboard, general navigation, apptray, analytics, export dashboard, file upload, home page and HCC V28 marker families.
+- `conftest.py:231-244` additionally registers `smoke`, `regression`, `login`, `dashboard`, `registries`, and `no_teardown`.
+- `assets/test_packages.json:1-95` declares ComboPack1 and six included packages, export dashboard, file upload, HCC V28, and two DATA package entries.
+- `CozevaComboPack2` is present in `pytest.ini` and used by analytics tests but missing from the JSON catalog.
+- `ClientScoresDaily` and `PracticeProviderDaily` appear as JSON packages but are not pytest markers in `pytest.ini`.
+- Home-page package/group markers are registered and used but not package entries in the JSON file.
+- `ApptrayTestPackage` is represented in the JSON without groups while its test uses the package marker. Treat package/marker configuration as multiple partially overlapping sources, not one canonical registry.
+
+### Coverage matrix
+
+| Functional area | Checked-in automated coverage | Confidence / limit |
+|---|---|---|
+| Sidebar role navigation | `test_sidebar_feature.py`, `test_general_navigations.py` | Source-declared coverage; not a pass claim. |
+| Registries | `test_registries_feature.py`, general navigation tests | Explicit support cases and role navigation; other data states may not be covered. |
+| Global search | `test_global_search_feature.py` | Practice/provider/patient category intent; exact runtime data not verified. |
+| Patient dashboard/history | `test_patient_dashboard_feature.py` | Dashboard and history status wrappers present. |
+| Analytics | `test_analytics.py`, `test_analytics_feature.py` | Landing/worksheet and overview workbook declarations. |
+| App tray | `test_apptray_feature.py` | Option availability/navigation; locked URLs considered. |
+| Export dashboard | `test_export_dashboard_feature.py` | Export/status/file validation flow; conditional branches. |
+| File upload/support activity | `test_file_upload_feature.py` | Upload, ticket/attachment/reply flow; possible create/delete side effects. |
+| HCC v28 | `test_hcc_v28_feature.py` | Validation and workbook output. |
+| Public/home page | `test_home_page.py` | Search suggestions and language options; no internal logical case IDs found. |
+| Other page modules | Various page objects listed below | A page object alone does not establish active test coverage. |
+
+## Page-object catalog
+
+All page files live under `pages/`. Public methods below are source declarations; signatures are included as reported. Except where `->` appears, no return annotation was present in the inspected declaration, and this catalog does not claim an exact runtime return value. Private/dunder methods are intentionally omitted. A class without an explicit initializer uses Python's inherited/default constructor unless its superclass supplies one.
+
+### `pages/cozeva_analytics_page.py`
+
+- `AnalyticsLandingPage : BasePage` (line 22): `open_analytics_page(self, driver, base_url, customer_id)` (33); `is_loading_over(self)` (43); `is_analytics_landing_page_opened(self)` (53); `is_recently_used_displayed(self)` (66); `get_number_of_worksheets(self)` (101); `fetch_all_worksheet_names(self) -> list[str]` (110).
+- `AnalyticsWorksheetPage : BasePage` (line 465): `find_element_with_retry(self, locators, timeout=10)` (512); `get_text_with_retry(self, locators, timeout=10)` (546); `get_attribute_with_retry(self, locators, attribute_name, timeout=10)` (564); `is_loading_over(self) -> bool` (582); `element_exists_with_retry(self, locators, timeout=5) -> bool` (597); `does_year_filter_exist(self) -> bool` (625); `get_selected_service_year(self) -> tuple[int, str | None]` (638); `set_service_year(self, year: str) -> tuple[int, str | None]` (684); `does_drilldown_exist(self) -> bool` (799); `execute_all_drilldowns(self) -> dict` (806); `does_lob_filter_exist(self) -> bool` (822); `fetch_lob_values(self) -> list[str]` (829); `set_lob(self, lob_name: str) -> bool` (842); `get_back(self) -> bool` (854); `fetch_drilldown_names(self)` (893); `is_no_data_present(self)` (899).
+
+### Small page classes
+
+| File | Class and direct base | Public method(s) |
+|---|---|---|
+| `pages/cozeva_bridge_page.py` | `CozevaBridgePage : BasePage` (6) | `is_bridge_page_opened(self)` (15) |
+| `pages/cozeva_care_exchange_page.py` | `CozevaChartReviewPage : BasePage` (9); `CozevaCareExchangePage : BasePage` (33) | `is_chart_review_page_opened(self)` (18); `is_care_exchange_page_opened(self)` (42) |
+| `pages/cozeva_case_management_page.py` | `CozevaChartReviewPage : BasePage` (9); `CozevaCaseManagementPage : BasePage` (33) | `is_chart_review_page_opened(self)` (18); `is_case_management_page_opened(self)` (42) |
+| `pages/cozeva_chart_review_page.py` | `CozevaChartReviewPage : BasePage` (6) | `is_chart_review_page_opened(self)` (15) |
+| `pages/cozeva_config_tools_page.py` | `CozevaChartReviewPage : BasePage` (9); `CozevaConfigToolsPage : BasePage` (33) | `is_chart_review_page_opened(self)` (18); `is_config_tools_page_opened(self)` (42) |
+| `pages/cozeva_connect_page.py` | `CozevaChartReviewPage : BasePage` (9); `CozevaConnectPage : BasePage` (33) | `is_chart_review_page_opened(self)` (18); `is_cozeva_connect_page_opened(self)` (42) |
+| `pages/cozeva_hedis_hybrid_page.py` | `CozevaChartReviewPage : BasePage` (9); `CozevaHedisHybridPage : BasePage` (33) | `is_chart_review_page_opened(self)` (18); `is_hedis_hybrid_page_opened(self)` (42) |
+| `pages/cozeva_query_automation_page.py` | `CozevaChartReviewPage : BasePage` (9); `CozevaQueryAutomationPage : BasePage` (33) | `is_chart_review_page_opened(self)` (18); `is_query_automation_page_opened(self)` (42) |
+| `pages/cozeva_secure_messaging_page.py` | `CozevaChartReviewPage : BasePage` (9); `CozevaSecureMessagingPage : BasePage` (33) | `is_chart_review_page_opened(self)` (18); `is_secure_messaging_page_opened(self)` (42) |
+| `pages/cozeva_support_tools_page.py` | `CozevaChartReviewPage : BasePage` (9); `CozevaSupportToolsPage : BasePage` (33) | `is_chart_review_page_opened(self)` (18); `is_support_tools_page_opened(self)` (42) |
+| `pages/cozeva_time_capsule_page.py` | `CozevaChartReviewPage : BasePage` (9); `CozevaTimeCapsulePage : BasePage` (33) | `is_chart_review_page_opened(self)` (18); `is_time_capsule_page_opened(self)` (42) |
+| `pages/cozeva_login_page.py` | `CozevaLoginPage : BasePage` (40) | `go_to_login_page(self, base_url)` (56); `enter_username(self, username)` (64); `enter_password(self, password)` (67); `click_login_button(self)` (70); `enter_credentials_and_login(self, username, password)` (73). |
+| `pages/cozeva_mfa_page.py` | `CozevaMFAPage : BasePage` (9) | `is_mfa_page_opened(self)` (20); `wait_for_user_mfa_and_navigation(self, timeout: int = 180, next_page_locator=None)` (29). |
+| `pages/cozeva_reason_for_login_page.py` | `CozevaReasonForLoginPage : BasePage` (10) | `is_reason_page_opened(self)` (23); `enter_reason(self)` (33); `click_submit(self)` (36); `select_customer(self, client_id)` (39); `enter_reason_select_customer_and_submit(self, client_id)` (43). |
+
+### `pages/cozeva_export_dashboard_page.py`
+
+- `SidebarOptionMissing : Exception` (line 25): no public methods.
+- `CozevaExportDashboardPage : BasePage` (line 29): `normalize_ui_value(value: str) -> str` (280); `open_export_page(self, key)` (414); `link_url(self, key)` (439); `link_customer_id(cls, key)` (464); `trigger_export(self, key)` (489); `get_chart_list_total(self, previous_text=None)` (581); `set_created_from_date(self, date_text)` (588); `logout(self, rc)` (646); `relogin(self, rc, config_assists)` (671); `open_export_dashboard(self)` (709); `close_export_dashboard(self)` (730); `close_dashboard_tabs(self)` (736); `reopen_export_dashboard(self, rc, config_assists)` (747); `check_dashboard_title(self)` (791); `read_dashboard_counters(self)` (802); `check_faq_popover(self)` (808); `popover_text()` (813); `get_dashboard_headers(self)` (841); `wait_for_no_active_exports(self, timeout=None)` (918); `count_dashboard_exports(self)` (932); `open_dashboard_filter(self)` (958); `get_type_filter_options(self)` (968); `apply_type_filter(self, type_name)` (973); `get_visible_row_types(self)` (996); `cell(name)` (1032); `find_export_row(self, key, customer=None)` (1073); `get_row_status(self, row)` (1098); `is_row_successful(self, row)` (1107); `is_failed_status(self, status)` (1111); `clear_download_dir(self)` (1118); `download_row_csv(self, row, key, timeout=300, start_timeout=30)` (1127); `has_validation_rules(cls, key)` (1184); `validate_export_file(self, key, file_path, sample_size=10)` (1189); `write(path)` (1255).
+
+### `pages/cozeva_file_upload_feature_page.py`
+
+- `FileUploadFeaturePage : BasePage` (line 17): `url(self, path)` (125); `sample_path(self, file_name)` (129); `available_samples(self)` (135); `pick_random_samples(self, count, exclude=())` (140); `unique_name(base)` (149); `upload_files(self, input_locator, file_names, timeout=300)` (158); `shown()` (171); `text_of(li)` (202); `open_support_activity(self)` (243); `open_new_ticket_popup(self)` (247); `fill_ticket_form(self, client_name=None)` (252); `selected()` (352); `mouse_click()` (356); `keyboard()` (360); `js_events()` (365); `wait_for_upload_complete(self, timeout=UPLOAD_TIMEOUT, locator=None, label="Submit")` (397); `attach_ticket_files(self, file_names)` (411); `submit_ticket(self, timeout=180)` (433); `open_support_list(self)` (454); `read_ticket_id(self, subject=None)` (488); `ticket_in_list(self, ticket_id)` (505); `open_delete_testing_data(self)` (512); `delete_support_ticket(self, ticket_id, timeout=300)` (524); `open_ticket_in_new_tab(self, ticket_id=None)` (547); `ticket_attachment_links(self, file_names)` (573); `download_attachment(self, link, file_name)` (645); `same_as_sample(self, downloaded, file_name)` (685); `open_reply(self)` (697); `fill_reply_text(self, text=REPLY_MESSAGE)` (709); `attach_reply_files(self, file_names)` (712); `send_reply(self, file_names, text=REPLY_MESSAGE, timeout=180)` (728); `open_existing_tickets(self)` (761); `find_existing_attachment(self, limit=EXISTING_TICKET_LIMIT)` (807); `open_existing_attachment(self, link, start_timeout=30)` (839); `close_ticket_tab(self)` (898); `close_extra_tabs(self)` (908).
+
+### `pages/cozeva_hcc_v28_page.py`
+
+- `HCCSettings` (line 119): no explicit base and no public methods found.
+- `CozevaHCCV28Page : BasePage` (line 267): `validate_patient_dashboard_scores(self, patient_count, ws, wb, LOB_Name, Measure, report_path, report_filename)` (301); `validate_provider_mspl(self, ws, wb, LOB_Name, Measure, report_path, report_filename)` (425); `collect_measure_urls(self, LOB, checklist, URL_name_list, num_den_list, customer)` (534); `navigate_support_tabs(self, Tabs, ws, wb, measure, LOB, num_den_list, provider_count, id_list, report_path, report_filename)` (551); `measure_short_name(self, measure_text)` (691); `create_report_workbook(self, customer_value, year)` (703); `update_summary_sheet(self, wb)` (895); `run_hcc_v28_validation(self, *, customer_value: str, config_assists=None) -> Path` (990).
+
+### `pages/cozeva_mspl_page.py`
+
+- `CozevaMSPLPage : BasePage` (line 11): `is_mspl_page_opened(self)` (40); `fetch_mspl_type(self)` (48); `click_on_random_patient(self)` (72); `fetch_practice_names(self)` (108); `click_on_practice_by_name(self, practice_name)` (136); `fetch_provider_names(self)` (163); `click_on_provider_by_name(self, provider_name)` (191); `fetch_patient_names(self)` (218); `fetch_global_search_data(self)` (263); `click_on_performance_statistics_tab(self)` (275); `click_on_network_comparison_tab(self)` (291); `is_performance_statistics_ribbon_visible(self)` (304).
+
+### `pages/cozeva_patient_dashboard_page.py`
+
+- `CozevaPatientDashboardPage : BasePage` (line 14): `is_patient_dashboard_opened(self)` (147); `click_more_info_header(self, timeout=2)` (156); `get_pcp_name(self)` (173); `get_pcp_hover_tooltip(self)` (182); `check_pcp_name(self, pcp_name)` (191); `check_pcp_attribution_on_hover(self, pcp_hover, pcp_name)` (209); `perform_pcp_checks(self)` (237); `fetch_demographic_info(self)` (297); `fetch_gaps(self)` (322); `fetch_hcc_measures(self)` (336); `fetch_quality_measures(self)` (375); `fetch_multievent_measures(self)` (405); `fetch_history_dropdown_names(self)` (435); `click_history_dropdown_option(self, option_name)` (455); `fetch_care_team_info(self)` (476); `fetch_coverage_info(self)` (500); `check_table_status(self, table_locator, rows_locator, table_name, timeout=10)` (524); `DME_table_has_data(self)` (552); `immunization_table_has_data(self)` (559); `labs_table_has_data(self)` (566); `medication_table_has_data(self)` (573); `problem_list_table_has_data(self)` (580); `procedures_table_has_data(self)` (587); `vitals_table_has_data(self)` (594).
+
+### `pages/cozeva_payment_tool_page.py`
+
+- `CozevaPaymentToolPage : BasePage` (line 8): `go_to_payment_tool_page(self, base_url)` (26); `is_payment_tool_page_open(self)` (33); `is_payment_tool_enabled(self)` (42); `fetch_payment_tool_cards_per_cycle(self)` (53).
+
+### `pages/cozeva_providers_page.py`
+
+- `CozevaProvidersPage : BasePage` (line 8): `is_providers_page_open(self)` (29); `open_practices_tab(self)` (37); `open_providers_tab(self)` (44); `fetch_practice_names(self)` (51); `fetch_provider_names(self)` (72); `click_provider_by_name(self, provider_name)` (99); `click_practice_by_name(self, practice_name)` (122).
+
+### `pages/cozeva_registries_page.py`
+
+- `CozevaRegistriesPage : BasePage` (line 12): `measure_by_metric_id(metric_id)` (65); `is_registries_page_opened(self)` (74); `is_filter_icon_visible(self)` (82); `is_registries_page_fully_opened(self)` (97); `download_export_all_registries(self)` (108); `click_on_deeplink(self)` (119); `open_lob_dropdown(self)` (128); `fetch_my_and_lob(self)` (156); `switch_lob(self, lob_name)` (197); `switch_my(self, year)` (223); `fetch_summary_bar_info(self)` (250); `launch_overall_rating_trend_chart(self)` (270); `close_overall_rating_trend_chart(self)` (285); `is_trend_chart_opened(self)` (301); `fetch_overall_rating_trend_chart_data(self)` (315); `fetch_hcc_score(self)` (340); `toggle_continuous_enrollment_checkbox(self, status=True)` (353); `fetch_num_den_from_registry(self, lob=None)` (377); `click_on_measure_by_metric_id(self, metric_id)` (456); `fetch_measure_details(self, metric_id)` (476); `is_filter_panel_opened(self)` (512); `open_filter_panel(self)` (525); `filter_by_measure_abbr(self, abbr)` (541); `click_on_random_metric(self)` (560).
+
+### `pages/cozeva_users_page.py` and `pages/wiki_homepage.py`
+
+- `CozevaUsersPage : BasePage` (`pages/cozeva_users_page.py:6`): `filter_search_field(self, filter_text)` (42); `masquerade_as_user(self, username, reason="Testing", signature="NONE")` (57); `get_user_table_entries(self)` (89); `get_user_info_from_entry(self, entry_element)` (93); `select_user_entry_checkbox(self, entry_element)` (102); `is_masquerade_page_opened(self)` (108); `check_masquerade_username_field(self, expected_username)` (117); `enter_reason_for_masquerade(self, reason_text)` (128); `enter_signature_for_masquerade(self, signature_text)` (131); `submit_masquerade(self)` (134); `is_eula_page_opened(self)` (138); `skip_eula(self)` (147).
+- `WikiHomePage : BasePage` (`pages/wiki_homepage.py:7`): `click_search_bar(self)` (23); `clear_search_bar(self)` (26); `search(self, text)` (30); `go_to_homepage(self)` (35); `get_suggestions(self)` (42); `get_suggestions_from_search_term(self, search_term)` (48); `suggestion_dropdown_exists(self)` (59); `click_suggestion(self, index)` (62); `languages_element_exists(self)` (77); `wiki_logo_exists(self)` (80); `get_top_languages_list(self)` (84); `click_language_by_name(self, language_name)` (98).
+
+## Known source-level test catalog limitations
+
+- Case messages are not retained for most tests; only analytics labels above were captured as source comments. Do not invent human-readable labels.
+- Export-dashboard and file-upload IDs are dynamically generated/passed through variables. The static audit evidence did not preserve all helper templates and runtime branches.
+- Dynamic analytics worksheet IDs depend on runtime rows/worksheets.
+- POM method return annotations are often absent. Read the implementation and test callers before depending on an unannotated return contract.
+- Page-object presence and declared test intent are not evidence of live pass/fail behavior.
