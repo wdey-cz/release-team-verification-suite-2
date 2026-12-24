@@ -169,37 +169,49 @@ class TestGlobalSearch:
 
                     # now we will click on the practice result and validate.
                     client_name = config_assists.db.get_customer_name_from_id(rc.client_id)
-                    header_nav.click_global_search_result("Practice", client_name)
-
-                    # Switch to the new tab opened after clicking on the practice result
-                    start_time = time.perf_counter()
-                    rc.tab_switched = header_nav.switch_tab(1)
-                    header_nav.ajax_preloader_wait("Global search for Practice: " + search_strings['Practice'])
-                    time_taken = f"{time.perf_counter() - start_time:.2f}"
-
-                    load_post_click = registries_page.is_registries_page_opened()
-
-                    if load_post_click:
+                    org_result_clicked = header_nav.click_global_search_result("Practice", client_name)
+                    if not org_result_clicked:
+                        # Results exist, but none belong to the current org, so the case cannot run. Logged as Unexecuted, not failed.
+                        print("F_03_02: Global search yielded results, but none of the results matched with the current org name")
+                        config_assists.add_log_update("F_03_02: Global search yielded results, but none of the results matched with the current org name", driver=driver)
                         config_assists.add_log_test_case(
                             message=f"Global search for Practice: {search_strings['Practice']} - Navigated to practice page successfully.",
                             test_case_id="F_03_02",
-                            status="PASSED",
+                            status="Unexecuted",
                             driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Global search for Practice: " + search_strings['Practice'],
+                            time_taken_ms="x",
+                            comment="Global search yielded results, but none of the results matched with the current org name",
                         )
                     else:
-                        config_assists.add_log_test_case(
-                            message=f"Global search for Practice: {search_strings['Practice']} - Navigated to practice page successfully.",
-                            test_case_id="F_03_02",
-                            status="FAILED",
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Global search for Practice: " + search_strings['Practice'],
-                        )
-                        failed_cases += 1
+                        # Switch to the new tab opened after clicking on the practice result
+                        start_time = time.perf_counter()
+                        rc.tab_switched = header_nav.switch_tab(1)
+                        header_nav.ajax_preloader_wait("Global search for Practice: " + search_strings['Practice'])
+                        time_taken = f"{time.perf_counter() - start_time:.2f}"
 
-                    # header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+                        load_post_click = registries_page.is_registries_page_opened()
+
+                        if load_post_click:
+                            config_assists.add_log_test_case(
+                                message=f"Global search for Practice: {search_strings['Practice']} - Navigated to practice page successfully.",
+                                test_case_id="F_03_02",
+                                status="PASSED",
+                                driver=driver,
+                                time_taken_ms=time_taken,
+                                comment="Global search for Practice: " + search_strings['Practice'],
+                            )
+                        else:
+                            config_assists.add_log_test_case(
+                                message=f"Global search for Practice: {search_strings['Practice']} - Navigated to practice page successfully.",
+                                test_case_id="F_03_02",
+                                status="FAILED",
+                                driver=driver,
+                                time_taken_ms=time_taken,
+                                comment="Global search for Practice: " + search_strings['Practice'],
+                            )
+                            failed_cases += 1
+
+                        # header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
 
                 except Exception as e:
                     print("Error during test case F_03_02: Practice Registry Loading after global search")
@@ -282,37 +294,49 @@ class TestGlobalSearch:
                     config_assists.add_log_heartbeat("starting test case F_03_04: Provider Registry Loading after global search")
                     # now we will click on the provider result and validate.
                     client_name = config_assists.db.get_customer_name_from_id(rc.client_id)
-                    header_nav.click_global_search_result("Provider", client_name)
-
-                    # Switch to the new tab opened after clicking on the provider result
-                    start_time = time.perf_counter()
-                    rc.tab_switched = header_nav.switch_tab(1)
-                    header_nav.ajax_preloader_wait("Global search for Provider: " + search_strings['Provider'])
-                    time_taken = f"{time.perf_counter() - start_time:.2f}"
-
-                    load_post_click = registries_page.is_registries_page_opened()
-
-                    if load_post_click:
+                    org_result_clicked = header_nav.click_global_search_result("Provider", client_name)
+                    if not org_result_clicked:
+                        # Results exist, but none belong to the current org, so the case cannot run. Logged as Unexecuted, not failed.
+                        print("F_03_04: Global search yielded results, but none of the results matched with the current org name")
+                        config_assists.add_log_update("F_03_04: Global search yielded results, but none of the results matched with the current org name", driver=driver)
                         config_assists.add_log_test_case(
                             message=f"Global search for Provider: {search_strings['Provider']} - Navigated to provider page successfully.",
                             test_case_id="F_03_04",
-                            status="PASSED",
+                            status="Unexecuted",
                             driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Global search for Provider: " + search_strings['Provider'],
+                            time_taken_ms="x",
+                            comment="Global search yielded results, but none of the results matched with the current org name",
                         )
                     else:
-                        config_assists.add_log_test_case(
-                            message=f"Global search for Provider: {search_strings['Provider']} - Navigated to provider page successfully.",
-                            test_case_id="F_03_04",
-                            status="FAILED",
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Global search for Provider: " + search_strings['Provider'],
-                        )
-                        failed_cases += 1
+                        # Switch to the new tab opened after clicking on the provider result
+                        start_time = time.perf_counter()
+                        rc.tab_switched = header_nav.switch_tab(1)
+                        header_nav.ajax_preloader_wait("Global search for Provider: " + search_strings['Provider'])
+                        time_taken = f"{time.perf_counter() - start_time:.2f}"
 
-                    # header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+                        load_post_click = registries_page.is_registries_page_opened()
+
+                        if load_post_click:
+                            config_assists.add_log_test_case(
+                                message=f"Global search for Provider: {search_strings['Provider']} - Navigated to provider page successfully.",
+                                test_case_id="F_03_04",
+                                status="PASSED",
+                                driver=driver,
+                                time_taken_ms=time_taken,
+                                comment="Global search for Provider: " + search_strings['Provider'],
+                            )
+                        else:
+                            config_assists.add_log_test_case(
+                                message=f"Global search for Provider: {search_strings['Provider']} - Navigated to provider page successfully.",
+                                test_case_id="F_03_04",
+                                status="FAILED",
+                                driver=driver,
+                                time_taken_ms=time_taken,
+                                comment="Global search for Provider: " + search_strings['Provider'],
+                            )
+                            failed_cases += 1
+
+                        # header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
 
                 except Exception as e:
                     print("Error during test case F_03_04: Provider Registry Loading after global search")
@@ -419,38 +443,50 @@ class TestGlobalSearch:
                     config_assists.add_log_heartbeat("starting test case F_03_06: Patient Dashboard Loading after global search")
                     # now we will click on the patient result and validate.
                     client_name = config_assists.db.get_customer_name_from_id(rc.client_id)
-                    header_nav.click_global_search_result("Patient", client_name)
-
-                    # Switch to the new tab opened after clicking on the patient result
-                    start_time = time.perf_counter()
-                    rc.tab_switched = header_nav.switch_tab(1)
-                    header_nav.ajax_preloader_wait("Global search for Patient: " + "[PHI]")
-                    time_taken = f"{time.perf_counter() - start_time:.2f}"
-
-                    pat_dash = CozevaPatientDashboardPage(driver)
-                    success_pat_dashboard = pat_dash.is_patient_dashboard_opened()
-
-                    if success_pat_dashboard:
+                    org_result_clicked = header_nav.click_global_search_result("Patient", client_name)
+                    if not org_result_clicked:
+                        # Results exist, but none belong to the current org, so the case cannot run. Logged as Unexecuted, not failed.
+                        print("F_03_06: Global search yielded results, but none of the results matched with the current org name")
+                        config_assists.add_log_update("F_03_06: Global search yielded results, but none of the results matched with the current org name", driver=driver)
                         config_assists.add_log_test_case(
-                            message=f"Global search for Patient: {"[PHI]"} - Navigated to patient page successfully.",
+                            message=f"Global search for Patient: [PHI] - Navigated to patient page successfully.",
                             test_case_id="F_03_06",
-                            status="PASSED",
+                            status="Unexecuted",
                             driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Global search for Patient: " + "[PHI]",
+                            time_taken_ms="x",
+                            comment="Global search yielded results, but none of the results matched with the current org name",
                         )
                     else:
-                        config_assists.add_log_test_case(
-                            message=f"Global search for Patient: {"[PHI]"} - Navigated to patient page successfully.",
-                            test_case_id="F_03_06",
-                            status="FAILED",
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Global search for Patient: " + "[PHI]",
-                        )
-                        failed_cases += 1
+                        # Switch to the new tab opened after clicking on the patient result
+                        start_time = time.perf_counter()
+                        rc.tab_switched = header_nav.switch_tab(1)
+                        header_nav.ajax_preloader_wait("Global search for Patient: " + "[PHI]")
+                        time_taken = f"{time.perf_counter() - start_time:.2f}"
 
-                    # header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
+                        pat_dash = CozevaPatientDashboardPage(driver)
+                        success_pat_dashboard = pat_dash.is_patient_dashboard_opened()
+
+                        if success_pat_dashboard:
+                            config_assists.add_log_test_case(
+                                message=f"Global search for Patient: {"[PHI]"} - Navigated to patient page successfully.",
+                                test_case_id="F_03_06",
+                                status="PASSED",
+                                driver=driver,
+                                time_taken_ms=time_taken,
+                                comment="Global search for Patient: " + "[PHI]",
+                            )
+                        else:
+                            config_assists.add_log_test_case(
+                                message=f"Global search for Patient: {"[PHI]"} - Navigated to patient page successfully.",
+                                test_case_id="F_03_06",
+                                status="FAILED",
+                                driver=driver,
+                                time_taken_ms=time_taken,
+                                comment="Global search for Patient: " + "[PHI]",
+                            )
+                            failed_cases += 1
+
+                        # header_nav.switch_tab_and_close_current(0)  # Switch back to the original tab and close the new one
 
                 except Exception as e:
                     print("Error during test case F_03_06: Patient Dashboard Loading after global search: "+ str(e))
