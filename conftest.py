@@ -70,7 +70,7 @@ def session_driver(request, config_assists, init_session_state):
     headless = Config.is_headless()
     rc = config_assists.get_run_configuration()
     print("inside sessiondriver, with lane_id: ", rc.lane_id)
-    driver, profile = WebDriverFactory.get_driver(browser_name=browser, headless=headless, use_chrome_profile=True, download_directory=Config.RTVS_DOWNLOADS_DIR, lane_id = rc.lane_id)
+    driver, profile = WebDriverFactory.get_driver(browser_name=browser, headless=headless, use_chrome_profile=True, download_directory=Config.RTVS_DOWNLOADS_DIR, lane_id = rc.lane_id, run_id=rc.run_id)
 
     # Set timeouts
     driver.set_page_load_timeout(Config.PAGE_LOAD_TIMEOUT)
@@ -86,8 +86,11 @@ def session_driver(request, config_assists, init_session_state):
 
     # Teardown: Take screenshot on failure and quit driver
 
-    driver.quit()
-    WebDriverFactory.release_driver_from_profile(browser_name=browser, profile_name=profile)
+    try:
+        driver.quit()
+    finally:
+        # Always free the profile, even if quit() fails, so the next run can reuse its MFA
+        WebDriverFactory.release_driver_from_profile(browser_name=browser, profile_name=profile)
 
 
 
