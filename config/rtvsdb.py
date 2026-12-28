@@ -1,3 +1,4 @@
+import calendar
 import sqlite3
 import json
 import os
@@ -58,6 +59,32 @@ def _mfa_status_for(last_mfa_time: str | None) -> int:
     if days >= 28:
         return -1
     return 0
+
+MFA_EXPIRING_DAYS = 28
+MFA_EXPIRED_DAYS = 30
+
+
+def env_mfa_age_days(last_mfa_time: str | None) -> float | None:
+    """Days since `last_mfa_time` (stored as UTC by SQLite CURRENT_TIMESTAMP). None if missing/unreadable."""
+    if not last_mfa_time:
+        return None
+    try:
+        last = calendar.timegm(time.strptime(str(last_mfa_time)[:19], "%Y-%m-%d %H:%M:%S"))
+    except ValueError:
+        return None
+    return max(0.0, (time.time() - last) / (60 * 60 * 24))
+
+
+def env_mfa_status(last_mfa_time: str | None) -> str:
+    """MFA status of a profile for one environment: 'ok', 'expiring', 'expired' or 'none' (never set up)."""
+    days = env_mfa_age_days(last_mfa_time)
+    if days is None:
+        return "none"
+    if days >= MFA_EXPIRED_DAYS:
+        return "expired"
+    if days >= MFA_EXPIRING_DAYS:
+        return "expiring"
+    return "ok"
 
 '''
 This module is collection of all DB based informaton required for the functioning of RTVS.
@@ -122,6 +149,7 @@ class RTVSDB:
 
         # Initialize tables
         self.create_chrome_profile_info_table()
+        self.create_chrome_profile_env_mfa_table()
         self.create_customer_tables()
         self.create_run_and_log_tables()
         self.create_test_package_table()
@@ -536,6 +564,64 @@ class RTVSDB:
         self.create_table('chrome_profiles', columns)
         self._ensure_chrome_profile_owner_column()
 
+    def create_chrome_profile_env_mfa_table(self):
+        """
+        Last MFA time of each Chrome profile per environment (PROD, CERT, ...): MFA is remembered per site.
+        On first creation, existing chrome_profiles.last_mfa_time values are copied in as PROD,
+        since every login went to www before environments were supported.
+        """
+        is_new = not self.check_if_table_exists("chrome_profile_env_mfa")
+        with self.connection:
+            cursor = self.connection.cursor()
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS chrome_profile_env_mfa (
+                    profile_name TEXT NOT NULL,
+                    env TEXT NOT NULL,
+                    last_mfa_time TEXT NOT NULL,
+                    PRIMARY KEY (profile_name, env)
+                );
+            """)
+            if is_new:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO chrome_profile_env_mfa (profile_name, env, last_mfa_time)
+                    SELECT profile_name, 'PROD', last_mfa_time FROM chrome_profiles
+                    WHERE last_mfa_time IS NOT NULL AND last_mfa_time > '2020-01-01 00:00:00';
+                """)
+                print(f"[DB] Created chrome_profile_env_mfa ({cursor.rowcount} PROD MFA time(s) copied)")
+
+    def set_profile_env_mfa_time(self, profile_name, env=None, timestamp='CURRENT_TIMESTAMP'):
+        """Record MFA for `profile_name` on `env` (default: the run's env). timestamp: 'CURRENT_TIMESTAMP' or 'YYYY-MM-DD HH:MM:SS' (UTC)."""
+        env = Config.mfa_env(env)
+        now = timestamp in (None, '', 'CURRENT_TIMESTAMP')
+        value_sql = "CURRENT_TIMESTAMP" if now else "?"
+        params = (profile_name, env) if now else (profile_name, env, str(timestamp))
+        with self.connection:
+            cursor = self.connection.cursor()
+            cursor.execute(f"""
+                INSERT INTO chrome_profile_env_mfa (profile_name, env, last_mfa_time)
+                VALUES (?, ?, {value_sql})
+                ON CONFLICT(profile_name, env) DO UPDATE SET last_mfa_time = excluded.last_mfa_time;
+            """, params)
+            # chrome_profiles.last_mfa_time / is_active keep describing PROD
+            if env == "PROD":
+                cursor.execute(f"UPDATE chrome_profiles SET last_mfa_time = {value_sql} WHERE profile_name = ?;",
+                               (profile_name,) if now else (str(timestamp), profile_name))
+        return env
+
+    def get_profile_env_mfa(self, owner_username=None) -> dict[str, dict[str, str]]:
+        """{profile_name: {env: last_mfa_time}} for every profile (of `owner_username`, if given)."""
+        cursor = self.connection.cursor()
+        cursor.execute("""
+            SELECT e.profile_name, e.env, e.last_mfa_time
+            FROM chrome_profile_env_mfa e
+            JOIN chrome_profiles c ON c.profile_name = e.profile_name
+            WHERE (? IS NULL OR c.owner_username = ?);
+        """, (owner_username, owner_username))
+        out: dict[str, dict[str, str]] = {}
+        for profile_name, env, last_mfa_time in cursor.fetchall():
+            out.setdefault(profile_name, {})[env] = last_mfa_time
+        return out
+
     def _ensure_chrome_profile_owner_column(self):
         with self.connection:
             cursor = self.connection.cursor()
@@ -589,11 +675,94 @@ class RTVSDB:
         self, username: str, profile_count: int = 10, name_prefix: str = "ChromeTestProfile"
     ) -> None:
         self.create_chrome_profile_info_table()
+        self.create_chrome_profile_env_mfa_table()
         self.initialize_chrome_profiles(
             profile_count=profile_count,
             name_prefix=name_prefix,
             owner_username=username,
         )
+        self._migrate_legacy_chrome_profiles(username, name_prefix=name_prefix)
+
+    @staticmethod
+    def _chrome_user_data_dir(profile_name: str) -> Path | None:
+        """Chrome --user-data-dir of a profile (same path as core/driver_factory.py)."""
+        local = os.getenv("LOCALAPPDATA")
+        return Path(local) / "Google" / "Chrome" / "User Data" / profile_name if local else None
+
+    def _migrate_legacy_chrome_profiles(self, username: str, name_prefix: str = "ChromeTestProfile") -> None:
+        """
+        Fold legacy `ChromeTestProfileN` rows (created before the tester signed in, then adopted by
+        _ensure_chrome_profile_owner_column) into the tester's `<username>__ChromeTestProfileN` rows.
+        Moves the Chrome folder and keeps the newer MFA times, then deletes the legacy row, so no MFA redo.
+        Rows in use, or whose folder can't be moved (Chrome has it open / target folder exists), are kept
+        and retried on the next call.
+        """
+        legacy_re = re.compile(rf"^{re.escape(name_prefix)}(\d+)$")
+        with self.connection:
+            cursor = self.connection.cursor()
+            self._release_stale_claims(cursor)
+            cursor.execute(
+                "SELECT profile_name, is_active FROM chrome_profiles "
+                "WHERE owner_username = ? OR owner_username IS NULL OR owner_username = '';",
+                (username,),
+            )
+            candidates = [(name, is_active) for name, is_active in cursor.fetchall() if legacy_re.match(name)]
+
+        for legacy, is_active in candidates:
+            if is_active == 1:
+                print(f"[RTVS] Legacy Chrome profile {legacy} is in use; migration deferred.")
+                continue
+            target = f"{username}__{name_prefix}{legacy_re.match(legacy).group(1)}"
+
+            # 1. Move the Chrome folder (cookies = remembered MFA); never overwrite an existing target folder
+            src, dst = self._chrome_user_data_dir(legacy), self._chrome_user_data_dir(target)
+            if src is not None and src.exists():
+                if dst.exists():
+                    print(f"[RTVS] Not migrating {legacy}: folder {dst} already exists. Merge or remove one by hand.")
+                    continue
+                try:
+                    os.rename(src, dst)
+                except OSError as e:
+                    print(f"[RTVS] Not migrating {legacy} yet: cannot move {src} ({e}). Close Chrome and restart.")
+                    continue
+
+            # 2. Carry MFA over (newer time wins) and delete the legacy row
+            with self.connection:
+                cursor = self.connection.cursor()
+                cursor.execute(
+                    """
+                    INSERT INTO chrome_profiles (profile_name, owner_username, currently_running, is_active)
+                    VALUES (?, ?, 'Not running, MFA Expired', 0)
+                    ON CONFLICT(profile_name) DO NOTHING;
+                    """,
+                    (target, username),
+                )
+                cursor.execute(
+                    """
+                    INSERT INTO chrome_profile_env_mfa (profile_name, env, last_mfa_time)
+                    SELECT ?, env, last_mfa_time FROM chrome_profile_env_mfa WHERE profile_name = ?
+                    ON CONFLICT(profile_name, env) DO UPDATE SET
+                        last_mfa_time = MAX(last_mfa_time, excluded.last_mfa_time);
+                    """,
+                    (target, legacy),
+                )
+                cursor.execute("SELECT last_mfa_time, active_for_days FROM chrome_profiles WHERE profile_name = ?;",
+                               (legacy,))
+                legacy_mfa, legacy_days = cursor.fetchone()
+                cursor.execute("SELECT last_mfa_time, is_active FROM chrome_profiles WHERE profile_name = ?;",
+                               (target,))
+                target_mfa, target_active = cursor.fetchone()
+                if (legacy_mfa or "") > (target_mfa or ""):
+                    cursor.execute(
+                        "UPDATE chrome_profiles SET last_mfa_time = ?, active_for_days = ? WHERE profile_name = ?;",
+                        (legacy_mfa, legacy_days, target),
+                    )
+                    if target_active != 1:
+                        cursor.execute("UPDATE chrome_profiles SET is_active = ? WHERE profile_name = ?;",
+                                       (_mfa_status_for(legacy_mfa), target))
+                cursor.execute("DELETE FROM chrome_profile_env_mfa WHERE profile_name = ?;", (legacy,))
+                cursor.execute("DELETE FROM chrome_profiles WHERE profile_name = ? AND is_active != 1;", (legacy,))
+            print(f"[RTVS] Migrated Chrome profile {legacy} -> {target}")
 
     def display_chrome_profiles(self):
         """Display the Chrome profiles in the database."""
@@ -603,25 +772,21 @@ class RTVSDB:
         for profile in profiles:
             print(profile)
 
-    def edit_chrome_profile_table(self, change_type='UPDATE_MFA_TIME', profile_name=None, timestamp='CURRENT_TIMESTAMP'):
+    def edit_chrome_profile_table(self, change_type='UPDATE_MFA_TIME', profile_name=None, timestamp='CURRENT_TIMESTAMP',
+                                  env=None):
         """Edit the Chrome profile table based on the change type.
         Args:
             change_type: Type of change to make ('UPDATE_MFA_TIME', 'SET_ACTIVE_PROFILE', 'SET_INACTIVE_PROFILE', 'CALCULATE_MFA_STATUS')
             profile_name: Name of the profile to update
             timestamp: Timestamp to set for MFA time (default is CURRENT_TIMESTAMP)
+            env: Environment the MFA was done on (PROD, CERT, ...). Default: the run's env (TEST_ENV).
         usage:
-            db.edit_chrome_profile_table(change_type='UPDATE_MFA_TIME', profile_name=profile_name, timestamp='2020-01-01 0:00:00')
+            db.edit_chrome_profile_table(change_type='UPDATE_MFA_TIME', profile_name=profile_name, env='CERT')
 
         """
         if change_type == 'UPDATE_MFA_TIME' and profile_name:
-            print(f"Updating MFA time for profile {profile_name} to {timestamp}.")
-            with self.connection:
-                cursor = self.connection.cursor()
-                cursor.execute("""
-                    UPDATE chrome_profiles
-                    SET last_mfa_time = {}
-                    WHERE profile_name = '{}';
-                """.format(timestamp, profile_name))
+            env = self.set_profile_env_mfa_time(profile_name, env=env, timestamp=timestamp)
+            print(f"Updated {env} MFA time for profile {profile_name} to {timestamp}.")
 
         if change_type == 'SET_ACTIVE_PROFILE' and profile_name:
             # this will look for profile name and set its only its is active to 1.
@@ -750,12 +915,14 @@ class RTVSDB:
         claimed_by: str,
         owner_username: str | None = None,
         exclude: tuple[str, ...] | list[str] = (),
+        env: str | None = None,
     ) -> str | None:
         """
         Atomically:
           - lock for write (BEGIN IMMEDIATE)
           - release stale claims left by dead processes
-          - pick 1 free profile, preferring valid MFA (0), then expiring (-1), then expired (-2).
+          - pick 1 free profile, preferring valid MFA for `env` (default: the run's env), then expiring,
+            then expired, then never set up for that env.
             Taking an expired profile means MFA is asked once and then remembered in that
             profile, instead of a temporary profile asking on every run.
           - set it active + stamp currently_running
@@ -765,16 +932,21 @@ class RTVSDB:
         exclude = [e for e in (exclude or []) if e]
         excl_sql = ""
         if exclude:
-            excl_sql = " AND profile_name NOT IN (" + ",".join("?" for _ in exclude) + ")"
+            excl_sql = " AND c.profile_name NOT IN (" + ",".join("?" for _ in exclude) + ")"
+        # MFA age for the env, in days (both sides UTC); NULL = never set up for that env
+        age_sql = "(julianday('now') - julianday(e.last_mfa_time))"
         pick_sql = (
-            "SELECT id, profile_name FROM chrome_profiles"
-            " WHERE is_active IN (0, -1, -2)"
-            " AND (? IS NULL OR owner_username = ?)"
+            "SELECT c.id, c.profile_name FROM chrome_profiles c"
+            " LEFT JOIN chrome_profile_env_mfa e ON e.profile_name = c.profile_name AND e.env = ?"
+            " WHERE c.is_active IN (0, -1, -2)"
+            " AND (? IS NULL OR c.owner_username = ?)"
             + excl_sql
-            + " ORDER BY CASE is_active WHEN 0 THEN 0 WHEN -1 THEN 1 ELSE 2 END, id ASC"
+            + f" ORDER BY CASE WHEN e.last_mfa_time IS NULL THEN 3"
+              f" WHEN {age_sql} < {MFA_EXPIRING_DAYS} THEN 0"
+              f" WHEN {age_sql} < {MFA_EXPIRED_DAYS} THEN 1 ELSE 2 END, c.id ASC"
             " LIMIT 1"
         )
-        pick_params = (owner_username, owner_username, *exclude)
+        pick_params = (Config.mfa_env(env), owner_username, owner_username, *exclude)
 
         cur = self.connection.cursor()
         try:

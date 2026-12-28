@@ -22,7 +22,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QSplashScreen
 from PySide6 import QtCore, QtGui, QtWidgets
 import webbrowser
-from config.rtvsdb import RTVSDB  # type: ignore
+from config.rtvsdb import RTVSDB, env_mfa_age_days, env_mfa_status, MFA_EXPIRED_DAYS  # type: ignore
 from config.config_assists import ConfigAssists  # type: ignore
 from core.rtvs_runner import build_lanes, print_plan, run_lanes_parallel, _pick_external_python
 from core.config import Config
@@ -189,6 +189,22 @@ PROFILE_STATUS = {
     -1: ("Expires soon", "warn"),
     -2: ("Expired", "bad"),
 }
+# Environments MFA is tracked for (each has its own site). NOENV logs in at www, so it counts as PROD.
+MFA_ENVS = [(value, text) for value, text in ENV_OPTIONS if value in Config.ENV_BASE_URLS]
+# Per-environment MFA status (config.rtvsdb.env_mfa_status) -> (text, pill kind)
+ENV_MFA_STATUS = {
+    "ok": ("Available", "ok"),
+    "expiring": ("Expires soon", "warn"),
+    "expired": ("Expired", "bad"),
+    "none": ("Not set up", "bad"),
+}
+
+
+def env_short_label(env: str) -> str:
+    """Short name of an environment for buttons and column headers, e.g. 'Prod', 'Cert'."""
+    if env == "PROD":
+        return "Prod"
+    return dict(ENV_OPTIONS).get(env, env)
 
 
 def load_app_font(app: QtWidgets.QApplication) -> str:
@@ -2059,20 +2075,31 @@ class ControllerWindow(QtWidgets.QMainWindow):
         except Exception as e:
             profiles = []
             self._append_log(f"[WARN] Could not read Chrome profiles: {e}")
-        expired = sum(1 for p in profiles if p.is_active == -2)
-        at_risk = sum(1 for p in profiles if p.is_active == -1)
+        # Status for the environment chosen on Run Tests
+        env = self._run_tests_env()
+        label = env_short_label(env)
+        try:
+            env_mfa = self._query_profile_env_mfa()
+        except Exception as e:
+            env_mfa = {}
+            self._append_log(f"[WARN] Could not read per-environment MFA: {e}")
+        statuses = [env_mfa_status(env_mfa.get(p.profile_name, {}).get(env)) for p in profiles]
+        ready = statuses.count("ok")
+        at_risk = statuses.count("expiring")
         if not profiles:
             ui_set_pill(pill, "warn", "Needs attention")
             detail.setText("No Chrome profiles yet. Log in to create them.")
-        elif expired:
+        elif not ready and not at_risk:
             ui_set_pill(pill, "bad", "Needs attention")
-            detail.setText(f"{ui_plural(expired, 'profile')} expired. Set up MFA again on the Chrome profiles page.")
-        elif at_risk:
+            detail.setText(f"No profile has MFA set up for {label}. Set it up on the Chrome profiles page.")
+        elif at_risk and not ready:
             ui_set_pill(pill, "warn", "Check soon")
-            detail.setText(f"MFA expires soon on {ui_plural(at_risk, 'profile')}. Set it up again before your next run.")
+            detail.setText(f"MFA expires soon on {ui_plural(at_risk, 'profile')} for {label}. "
+                           "Set it up again before your next run.")
         else:
             ui_set_pill(pill, "ok", "Ready")
-            detail.setText(f"{ui_plural(len(profiles), 'profile')} ready.")
+            extra = f" MFA expires soon on {at_risk}." if at_risk else ""
+            detail.setText(f"{ui_plural(ready, 'profile')} ready for {label}.{extra}")
 
     def _refresh_db_path_label(self):
         if not self.assists:
@@ -2241,28 +2268,47 @@ class ControllerWindow(QtWidgets.QMainWindow):
         layout.addWidget(ui_page_header(
             "Chrome profiles",
             "Tests open Chrome with these saved profiles, so Cozeva doesn't ask for MFA at every login. "
+            "MFA is remembered per environment: pick one to see which profiles are ready for it. "
             "Select a profile, then set its MFA up again before it expires."))
 
         top_row = QtWidgets.QHBoxLayout()
         top_row.setSpacing(8)
+
+        top_row.addWidget(QtWidgets.QLabel("Environment"))
+        self.profiles_env_combo = QtWidgets.QComboBox()
+        self.profiles_env_combo.addItem("All environments", None)
+        for value, text in MFA_ENVS:
+            self.profiles_env_combo.addItem(text, value)
+        # Start on the environment chosen on Run Tests
+        run_form = getattr(self, "run_form", None)
+        start_env = Config.mfa_env(run_form.env() if run_form is not None else "PROD")
+        self.profiles_env_combo.setCurrentIndex(max(0, self.profiles_env_combo.findData(start_env)))
+        self.profiles_env_combo.setToolTip("Show each profile's MFA status for this environment")
+        self.profiles_env_combo.currentIndexChanged.connect(self._on_profiles_env_changed)
+        top_row.addWidget(self.profiles_env_combo)
+
         self.btn_refresh_profiles = QtWidgets.QPushButton("Refresh")
         self.btn_refresh_profiles.clicked.connect(lambda: self._safe_call("Refresh profiles", self._refresh_profiles_table))
         top_row.addWidget(self.btn_refresh_profiles)
 
-        self.btn_configure_mfa = ui_primary("Set up MFA for selected profile…")
+        # Labels name the environment chosen on Run Tests, e.g. "Set up MFA on Cert…"
+        self.btn_configure_mfa = ui_primary("Set up MFA…")
         self.btn_configure_mfa.clicked.connect(lambda: self._safe_call("Configure MFA for selected profile", self._configure_mfa_for_selected_profile))
         top_row.addWidget(self.btn_configure_mfa)
 
-        self.btn_mfa_now = QtWidgets.QPushButton("Mark MFA as done now")
-        self.btn_mfa_now.setToolTip("Record that MFA was just completed on the selected profile")
+        self.btn_mfa_now = QtWidgets.QPushButton("Mark MFA done")
         self.btn_mfa_now.clicked.connect(lambda: self._safe_call("Update MFA time now", self._stamp_mfa_now))
         top_row.addWidget(self.btn_mfa_now)
+
+        if run_form is not None:
+            run_form.env_group.buttonToggled.connect(lambda _b, checked: checked and self._on_run_env_changed())
+        self._update_mfa_button_labels()
 
         top_row.addStretch(1)
         layout.addLayout(top_row)
 
         self.profiles_model = QtGui.QStandardItemModel(0, 6)
-        self.profiles_model.setHorizontalHeaderLabels(["ID", "Profile", "Used by run", "Status", "Valid for (days)", "Last MFA"])
+        self.profiles_model.setHorizontalHeaderLabels(["ID", "Profile", "Used by run", "Status", "Days left", "Last MFA"])
 
         self.profiles_view = ui_table(QtWidgets.QTableView())
         self.profiles_view.setModel(self.profiles_model)
@@ -2309,29 +2355,106 @@ class ControllerWindow(QtWidgets.QMainWindow):
             )
         return out
 
+    def _query_profile_env_mfa(self) -> dict[str, dict[str, str]]:
+        """{profile_name: {env: last_mfa_time}} for the logged-in tester's profiles."""
+        owner = (os.environ.get("CS2_RTVS_User") or "").strip() or None
+        return self._db().get_profile_env_mfa(owner_username=owner)
+
+    def _run_tests_env(self) -> str:
+        """Environment chosen on Run Tests (NOENV counts as PROD)."""
+        run_form = getattr(self, "run_form", None)
+        return Config.mfa_env(run_form.env() if run_form is not None else "PROD")
+
+    def _mfa_action_env(self) -> str:
+        """Environment the MFA buttons act on: the one picked in the Chrome profiles dropdown,
+        or the Run Tests one when "All environments" is shown."""
+        combo = getattr(self, "profiles_env_combo", None)
+        picked = combo.currentData() if combo is not None else None
+        return Config.mfa_env(picked) if picked else self._run_tests_env()
+
+    def _on_profiles_env_changed(self, _index=None):
+        """Chrome profiles dropdown changed: relabel the MFA buttons and reload the table."""
+        self._update_mfa_button_labels()
+        self._safe_call("Refresh profiles", self._refresh_profiles_table)
+
+    def _on_run_env_changed(self):
+        """Run Tests environment changed: relabel the MFA buttons and the Home profiles row."""
+        self._update_mfa_button_labels()
+        self._refresh_home_status()
+
+    def _update_mfa_button_labels(self):
+        env = self._mfa_action_env()
+        label = env_short_label(env)
+        host = Config.get_base_url(env).split("://", 1)[-1]
+        if hasattr(self, "btn_configure_mfa"):
+            self.btn_configure_mfa.setText(f"Set up MFA on {label}…")
+            self.btn_configure_mfa.setToolTip(
+                f"Sign the selected profile in at {host} and complete MFA. "
+                "Uses the environment picked in the dropdown.")
+        if hasattr(self, "btn_mfa_now"):
+            self.btn_mfa_now.setText(f"Mark MFA done on {label}")
+            self.btn_mfa_now.setToolTip(
+                f"Record that MFA was just completed on {host} for the selected profile. "
+                "Uses the environment picked in the dropdown.")
+
+    @staticmethod
+    def _env_mfa_cell(last_mfa_time: str | None) -> tuple[str, str, int | None]:
+        """(status text, pill kind, days left) of one profile on one environment."""
+        status_text, kind = ENV_MFA_STATUS[env_mfa_status(last_mfa_time)]
+        age = env_mfa_age_days(last_mfa_time)
+        days_left = None if age is None else max(0, int(MFA_EXPIRED_DAYS - age))
+        return status_text, kind, days_left
+
     def _refresh_profiles_table(self):
         self._init_assists()
         self.assists.check_mfa_expiry_status()
         profiles = self._query_profiles()
+        env_mfa = self._query_profile_env_mfa()
+        view_env = self.profiles_env_combo.currentData() if hasattr(self, "profiles_env_combo") else "PROD"
 
-        self.profiles_model.removeRows(0, self.profiles_model.rowCount())
+        # Columns depend on the dropdown; ID (hidden) and Profile stay at 0 and 1 (_selected_profile_name)
+        if view_env:
+            headers = ["ID", "Profile", "Used by run", "Status", "Days left", "Last MFA"]
+        else:
+            headers = ["ID", "Profile"] + [env_short_label(v) for v, _ in MFA_ENVS]
+        self.profiles_model.clear()
+        self.profiles_model.setColumnCount(len(headers))
+        self.profiles_model.setHorizontalHeaderLabels(headers)
+
+        def styled(text: str, kind: str) -> QtGui.QStandardItem:
+            item = QtGui.QStandardItem(text)
+            item.setForeground(QtGui.QBrush(QtGui.QColor(PILL_COLORS[kind][1])))
+            item.setIcon(ui_dot_icon(kind))
+            return item
+
         for p in profiles:
-            status_text, kind = PROFILE_STATUS.get(p.is_active, (f"Unknown ({p.is_active})", "info"))
-
+            times = env_mfa.get(p.profile_name, {})
             items = [
                 QtGui.QStandardItem(str(p.id)),
                 QtGui.QStandardItem(p.profile_name),
-                QtGui.QStandardItem(
-                    "" if p.currently_running is None else p.currently_running
-                ),
-                QtGui.QStandardItem(status_text),
-                QtGui.QStandardItem(str(p.active_for_days)),
-                QtGui.QStandardItem(utc_to_local_display(p.last_mfa_time)),
             ]
-
-            # Color the Status column
-            items[3].setForeground(QtGui.QBrush(QtGui.QColor(PILL_COLORS[kind][1])))
-            items[3].setIcon(ui_dot_icon(kind))
+            if view_env:
+                last = times.get(view_env)
+                status_text, kind, days_left = self._env_mfa_cell(last)
+                if p.is_active == 1:
+                    status_text, kind = PROFILE_STATUS[1]
+                items += [
+                    # "Used by run" only in the single-env view
+                    QtGui.QStandardItem("" if p.currently_running is None else p.currently_running),
+                    styled(status_text, kind),
+                    QtGui.QStandardItem("" if days_left is None else str(days_left)),
+                    QtGui.QStandardItem(utc_to_local_display(last or "")),
+                ]
+            else:
+                for env, _text in MFA_ENVS:
+                    last = times.get(env)
+                    status_text, kind, days_left = self._env_mfa_cell(last)
+                    if days_left is not None and kind != "bad":
+                        status_text = f"{status_text} · {days_left}d left"
+                    cell = styled(status_text, kind)
+                    if last:
+                        cell.setToolTip(f"Last MFA: {utc_to_local_display(last)}")
+                    items.append(cell)
 
             # Bold the profile in use
             if p.is_active == 1:
@@ -2342,8 +2465,10 @@ class ControllerWindow(QtWidgets.QMainWindow):
 
             self.profiles_model.appendRow(items)
 
+        self.profiles_view.setColumnHidden(0, True)
         ui_fit_columns(self.profiles_view, 380)
-        self._append_log(f"[OK] Loaded {len(profiles)} chrome profiles.")
+        shown = env_short_label(view_env) if view_env else "all environments"
+        self._append_log(f"[OK] Loaded {len(profiles)} chrome profiles ({shown}).")
         self._refresh_home_status()
 
     def _on_tab_changed(self, index):
@@ -2369,9 +2494,23 @@ class ControllerWindow(QtWidgets.QMainWindow):
         if not name:
             QtWidgets.QMessageBox.information(self, "Select a row", "Select a profile row first.")
             return
-        # MFA is per site, so use the environment selected on the Run Tests form
-        run_form = getattr(self, "run_form", None)
-        env = run_form.env() if run_form is not None else "PROD"
+        # MFA is per site: use the environment picked in the dropdown (Run Tests one for "All environments")
+        env = self._mfa_action_env()
+        label = env_short_label(env)
+        host = Config.get_base_url(env).split("://", 1)[-1]
+        box = QtWidgets.QMessageBox(self)
+        box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
+        box.setWindowTitle(f"Set up MFA on {label}")
+        box.setText(f"Set up MFA on {label} for {name}?")
+        box.setInformativeText(
+            f"This will delete all cookies for {label} ({host}) in this Chrome profile, "
+            f"so it is signed out there. Other environments are not affected.\n\n"
+            "Do you want to proceed?")
+        box.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No)
+        box.setDefaultButton(QtWidgets.QMessageBox.StandardButton.No)
+        if box.exec() != QtWidgets.QMessageBox.StandardButton.Yes:
+            self._append_log(f"[INFO] MFA setup on {label} cancelled for: {name}")
+            return
         mfa_config.CONFIGURE_MFA(name, env)
         self._append_log(f"[OK] Configured MFA for: {name} ({env})")
         self._refresh_profiles_table()
@@ -2400,14 +2539,9 @@ class ControllerWindow(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.information(self, "Select a row", "Select a profile row first.")
             return
 
-        # Safer than your string-format SQL: do parameterized update directly here
-        db = self._db()
-        with db.connection:
-            db.cursor.execute(
-                "UPDATE chrome_profiles SET last_mfa_time = CURRENT_TIMESTAMP WHERE profile_name = ?;",
-                (name,),
-            )
-        self._append_log(f"[OK] MFA stamped (NOW) for: {name}")
+        env = self._mfa_action_env()
+        self._db().set_profile_env_mfa_time(name, env=env)
+        self._append_log(f"[OK] MFA stamped (NOW) on {env} for: {name}")
         self._refresh_profiles_table()
 
     def _stamp_mfa_custom(self):
