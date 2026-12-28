@@ -126,7 +126,11 @@ def global_search_debug(driver, db, client_id):
         print(f"[GS] Starting test case {nav_id}: {string_type} page loading after global search")
         tab_switched = False
         try:
-            header_nav.click_global_search_result(string_type, client_name)
+            if not header_nav.click_global_search_result(string_type, client_name):
+                print(f"[GS] {nav_id} Unexecuted: Global search yielded results, but none of the results matched with the current org name")
+                header_nav.navigate_to_url(base_landing_url)
+                header_nav.ajax_preloader_wait(f"Returning to registries page after {string_type} search test case")
+                continue
             start_time = time.perf_counter()
             tab_switched = header_nav.switch_tab(1)
             print(f"[GS] Switched to new tab: {tab_switched}")

@@ -504,6 +504,8 @@ class HeaderNavBar(BasePage):
 
     def click_global_search_result(self, string_type, client_name):
         # click the org matching result in the global search results for the given string type (Practice, Patient, Provider)
+        # Returns True when an org matching result was clicked, False when results exist but none match the org name.
+        # If no results are listed at all, the wait for the list raises as before.
         if string_type.lower() == "practice":
             self.click_element(self.GLOBAL_SEARCH_PRACTICES_TAB, timeout=10)
             self.ajax_preloader_wait("Clicking Practices tab in global search")
@@ -515,7 +517,7 @@ class HeaderNavBar(BasePage):
                 if client_name_element.text.strip().lower() == client_name.strip().lower():
                     self.find_element(self.GET_ANCHOR_TAGS_LOCATOR, root=result).click()
                     self.ajax_preloader_wait("Clicking practice result with client name: " + client_name)
-                    break
+                    return True
 
         if string_type.lower() == "provider":
             # Implement provider search click logic here
@@ -529,7 +531,7 @@ class HeaderNavBar(BasePage):
                 if client_name_element.text.strip().lower() == client_name.strip().lower():
                     self.find_element(self.GET_ANCHOR_TAGS_LOCATOR, root=result).click()
                     self.ajax_preloader_wait("Clicking provider result with client name: " + client_name)
-                    break
+                    return True
 
         if string_type.lower() == "patient":
             self.click_element(self.GLOBAL_SEARCH_PATIENTS_TAB, timeout=10)
@@ -542,7 +544,9 @@ class HeaderNavBar(BasePage):
                 if client_name_element.text.strip().lower() == client_name.strip().lower():
                     self.find_element(self.GET_ANCHOR_TAGS_LOCATOR, root=result).click()
                     self.ajax_preloader_wait("Clicking patient result with client name: " + client_name)
-                    break
+                    return True
+
+        return False
 
     def open_apptray_dropdown(self):
         '''Since the apptray is in the sidebar, we need to make sure the sidebar is open first.

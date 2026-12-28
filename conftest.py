@@ -250,6 +250,55 @@ def logged_in_driver(session_driver, config_assists):
         header_nav = HeaderNavBar(session_driver)
         header_nav.switch_back()
 
+
+@pytest.fixture(scope="session")
+def logged_in_driver_polaris(session_driver, config_assists):
+    """
+    Fixture to provide a WebDriver instance logged in to Polaris.
+
+    PLACEHOLDER: structure only. Every TODO below still needs the real Polaris
+    URL, credentials source, page objects and post-login checks.
+
+    Args:
+        session_driver: WebDriver instance from session_driver fixture
+        config_assists: ConfigAssists instance
+    """
+    # get the run config
+    rc = config_assists.get_run_configuration()
+
+    # get the db
+    db = config_assists.db
+
+    # TODO: replace with a Polaris login page object, for example PolarisLoginPage(session_driver).
+    # login_page = PolarisLoginPage(session_driver)
+    print("Navigating to Polaris login page...")
+    # TODO: resolve the Polaris URL from config/run configuration, do not hardcode it here.
+    # login_page.go_to_login_page(<polaris_url>)
+
+    print("Performing Polaris login...")
+    # TODO: confirm the Polaris credential source. Placeholder environment variable names.
+    username = os.environ.get("POLARIS_RTVS_User")
+    password = os.environ.get("POLARIS_RTVS_Password")
+    if not username or not password:
+        raise RuntimeError("POLARIS_RTVS_User / POLARIS_RTVS_Password environment variables are not set.")
+    # login_page.enter_credentials_and_login(username, password)
+
+    # TODO: MFA / SSO handling for Polaris, if applicable (follow the approved session and profile workflow).
+
+    # TODO: Polaris landing page readiness check, fail here if login did not complete.
+
+    # TODO: role handling (masquerade or equivalent) if Polaris needs it.
+
+    print("Polaris login complete. Current URL:", session_driver.current_url)
+
+    rc.base_landing_url = session_driver.current_url
+    print("Polaris logged in driver setup complete.")
+
+    yield session_driver
+
+    # TODO: Polaris teardown (logout or switch back), if applicable.
+
+
 @pytest.fixture(autouse=True)
 def auto_log_test_lifecycle(request, config_assists, session_driver):
 
