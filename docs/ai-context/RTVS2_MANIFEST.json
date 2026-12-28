@@ -1,0 +1,2271 @@
+{
+  "schema_version": "1.0",
+  "repository": {
+    "name": "release-team-verification-suite-2",
+    "owner": "wdey-cz",
+    "branch": "bug-fixes",
+    "commit": "a5e54661bc43cbb6b39e8cb23f178b60951cec82",
+    "audit_date": "2026-12-22",
+    "baseline_worktree": {
+      "tracked_changes": false,
+      "preexisting_untracked": [
+        "AGENTS.md"
+      ],
+      "generated_files_uncommitted": true
+    },
+    "audit_mode": "static source, documentation, workflow, and local history review",
+    "live_tests_run": false,
+    "sensitive_runtime_data_inspected": false
+  },
+  "evidence_labels": [
+    "VERIFIED",
+    "DOCUMENTED",
+    "HISTORY_DERIVED",
+    "INFERRED",
+    "UNKNOWN"
+  ],
+  "inventory_summary": {
+    "page_files": 25,
+    "page_class_declarations": 37,
+    "test_files": 12,
+    "pytest_function_definitions": 21,
+    "test_instances_including_search_parameters": 22
+  },
+  "documents": [
+    "docs/ai-context/README.md",
+    "docs/ai-context/RTVS2_CONTEXT.md",
+    "docs/ai-context/RTVS2_TEST_CATALOG.md",
+    "docs/ai-context/RTVS2_TECHNICAL_DEBT.md",
+    "docs/ai-context/RTVS2_MANIFEST.json"
+  ],
+  "architecture_components": [
+    {
+      "id": "desktop-entry",
+      "path": "rtvs2_app.py",
+      "responsibility": "Calls config.controller_gui.main to launch the Qt controller.",
+      "source_ref": "rtvs2_app.py:1-4"
+    },
+    {
+      "id": "controller-gui",
+      "path": "config/controller_gui.py",
+      "responsibility": "PySide6 controller, configuration form, result/profile/customer pages, dialogs, worker, and export handlers.",
+      "source_ref": "config/controller_gui.py:567-675,697-1500,1500-1634,2806-2923"
+    },
+    {
+      "id": "configuration-assists",
+      "path": "config/config_assists.py",
+      "responsibility": "Setup, run IDs/configuration, profile helpers and structured logging.",
+      "source_ref": "config/config_assists.py:57-168,236-336,369-487"
+    },
+    {
+      "id": "run-scheduler",
+      "path": "core/rtvs_runner.py",
+      "responsibility": "Builds jobs/lanes and launches pytest subprocesses.",
+      "source_ref": "core/rtvs_runner.py:21-256"
+    },
+    {
+      "id": "pytest-fixtures",
+      "path": "conftest.py",
+      "responsibility": "pytest options, browser/login lifecycle, test context and hooks.",
+      "source_ref": "conftest.py:39-63,151-268"
+    },
+    {
+      "id": "webdriver-factory",
+      "path": "core/driver_factory.py",
+      "responsibility": "Chrome, Firefox and Edge driver construction and Chrome profile integration.",
+      "source_ref": "core/driver_factory.py:15-177"
+    },
+    {
+      "id": "page-object-base",
+      "path": "core/base_page.py",
+      "responsibility": "Shared Selenium utilities and HeaderNavBar interactions.",
+      "source_ref": "core/base_page.py:16-706"
+    },
+    {
+      "id": "sqlite-persistence",
+      "path": "config/rtvsdb.py",
+      "responsibility": "SQLite schema, migrations, run/log/profile/customer/package persistence.",
+      "source_ref": "config/rtvsdb.py:46-1141"
+    },
+    {
+      "id": "reporting",
+      "path": "config/report_generator.py",
+      "responsibility": "Reads SQLite run/log data and generates HTML/XLSX reports.",
+      "source_ref": "config/report_generator.py:11-660"
+    }
+  ],
+  "files": [
+    {
+      "path": "rtvs2_app.py",
+      "kind": "entry_point"
+    },
+    {
+      "path": "rtvs_tests.py",
+      "kind": "legacy_manual_runner",
+      "warning": "Can open a browser and access the live application; not executed."
+    },
+    {
+      "path": "run_debug.py",
+      "kind": "debug_script",
+      "warning": "Current source indexes a missing dictionary key and raises KeyError."
+    },
+    {
+      "path": "conftest.py",
+      "kind": "pytest_configuration_and_fixtures"
+    },
+    {
+      "path": "pytest.ini",
+      "kind": "pytest_configuration"
+    },
+    {
+      "path": "requirements.txt",
+      "kind": "runtime_dependencies"
+    },
+    {
+      "path": "requirements-dev.txt",
+      "kind": "development_dependencies"
+    },
+    {
+      "path": "README.md",
+      "kind": "project_documentation"
+    },
+    {
+      "path": "WHYRTVS2.md",
+      "kind": "project_rationale"
+    },
+    {
+      "path": "future scope",
+      "kind": "proposal_note"
+    },
+    {
+      "path": ".github/workflows/build-python-app.yml",
+      "kind": "windows_build_and_release_workflow"
+    },
+    {
+      "path": "core/base_page.py",
+      "kind": "shared_page_object_and_header_navigation"
+    },
+    {
+      "path": "core/config.py",
+      "kind": "runtime_configuration"
+    },
+    {
+      "path": "core/driver_factory.py",
+      "kind": "webdriver_factory"
+    },
+    {
+      "path": "core/helpers.py",
+      "kind": "shared_helpers"
+    },
+    {
+      "path": "core/rtvs_runner.py",
+      "kind": "pytest_lane_runner"
+    },
+    {
+      "path": "core/wait_helpers.py",
+      "kind": "selenium_wait_helpers"
+    },
+    {
+      "path": "config/config_assists.py",
+      "kind": "run_and_logging_helpers"
+    },
+    {
+      "path": "config/controller_gui.py",
+      "kind": "desktop_controller"
+    },
+    {
+      "path": "config/mfa_configuaration.py",
+      "kind": "mfa_profile_flow"
+    },
+    {
+      "path": "config/report_generator.py",
+      "kind": "report_generation"
+    },
+    {
+      "path": "config/rtvsdb.py",
+      "kind": "sqlite_schema_and_persistence"
+    },
+    {
+      "path": "config/template/report_template_combinedco.html",
+      "kind": "jinja_html_report_template"
+    },
+    {
+      "path": "config/template/README.md",
+      "kind": "template_documentation",
+      "warning": "Describes report.html; active generator references report_template_combinedco.html."
+    },
+    {
+      "path": "assets/test_packages.json",
+      "kind": "test_package_catalog"
+    },
+    {
+      "path": "assets/customers1.json",
+      "kind": "customer_configuration_data",
+      "content_audited": false
+    },
+    {
+      "path": "assets/customers2026nov.json",
+      "kind": "customer_configuration_data",
+      "content_audited": false
+    },
+    {
+      "path": "patches/decouple_first_time_setup.patch",
+      "kind": "patch_artifact_not_active_runtime"
+    },
+    {
+      "path": ".misc/",
+      "kind": "local_or_customer_related_material",
+      "content_audited": false
+    },
+    {
+      "path": "docs/ai-context/",
+      "kind": "generated_audit_deliverables"
+    }
+  ],
+  "dependencies": {
+    "runtime": [
+      "selenium",
+      "webdriver-manager",
+      "pytest",
+      "pytest-html",
+      "PySide6",
+      "openpyxl",
+      "jinja2"
+    ],
+    "development": [
+      "pyinstaller"
+    ],
+    "version_pinning": "No package version pins declared in the inspected requirement files.",
+    "python": {
+      "workflow_version": "3.14",
+      "readme_claim": "3.8+",
+      "minimum_supported_version": null,
+      "evidence": [
+        ".github/workflows/build-python-app.yml:17-35",
+        "README.md:22"
+      ]
+    }
+  },
+  "classes": [
+    {
+      "id": "core.base_page.BasePage",
+      "path": "core/base_page.py",
+      "line": 16,
+      "bases": [],
+      "public_methods": [
+        "__init__",
+        "find_element",
+        "find_elements",
+        "click_element",
+        "enter_text",
+        "get_text",
+        "check_exists_byclass",
+        "get_element_attribute",
+        "is_element_present",
+        "is_element_visible",
+        "is_element_interactable",
+        "hover_over_element",
+        "trigger_mouseover_js",
+        "navigate_to_url",
+        "sleep_code",
+        "get_current_url",
+        "get_page_report",
+        "ajax_preloader_wait",
+        "scroll_to_view",
+        "fetch_datatable_info",
+        "switch_tab",
+        "switch_tab_and_close_current"
+      ],
+      "source_ref": "core/base_page.py:16-329"
+    },
+    {
+      "id": "core.base_page.HeaderNavBar",
+      "path": "core/base_page.py",
+      "line": 331,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "__init__",
+        "click_user_dropdown_option",
+        "switch_back",
+        "open_sidebar",
+        "fetch_sidebar_entries",
+        "fetch_context_name",
+        "click_sidebar_entry",
+        "enter_global_search_value",
+        "submit_global_search",
+        "click_global_search_result",
+        "open_apptray_dropdown",
+        "click_apptray_analytics",
+        "click_apptray_bridge",
+        "click_apptray_care_exchange",
+        "click_apptray_case_management",
+        "click_apptray_chart_review",
+        "click_apptray_config_tools",
+        "click_apptray_cozeva_connect",
+        "click_apptray_hedis_hybrid",
+        "click_apptray_query_automation",
+        "click_apptray_registries",
+        "click_apptray_secure_messaging",
+        "click_apptray_support_tools",
+        "click_apptray_time_capsule",
+        "click_apptray_option_by_name"
+      ],
+      "source_ref": "core/base_page.py:331-706"
+    },
+    {
+      "id": "pages.analytics.AnalyticsLandingPage",
+      "path": "pages/cozeva_analytics_page.py",
+      "line": 22,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "open_analytics_page",
+        "is_loading_over",
+        "is_analytics_landing_page_opened",
+        "is_recently_used_displayed",
+        "get_number_of_worksheets",
+        "fetch_all_worksheet_names"
+      ]
+    },
+    {
+      "id": "pages.analytics.AnalyticsWorksheetPage",
+      "path": "pages/cozeva_analytics_page.py",
+      "line": 465,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "find_element_with_retry",
+        "get_text_with_retry",
+        "get_attribute_with_retry",
+        "is_loading_over",
+        "element_exists_with_retry",
+        "does_year_filter_exist",
+        "get_selected_service_year",
+        "set_service_year",
+        "does_drilldown_exist",
+        "execute_all_drilldowns",
+        "does_lob_filter_exist",
+        "fetch_lob_values",
+        "set_lob",
+        "get_back",
+        "fetch_drilldown_names",
+        "is_no_data_present"
+      ]
+    },
+    {
+      "id": "pages.bridge.CozevaBridgePage",
+      "path": "pages/cozeva_bridge_page.py",
+      "line": 6,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_bridge_page_opened"
+      ]
+    },
+    {
+      "id": "pages.care_exchange.CozevaChartReviewPage",
+      "path": "pages/cozeva_care_exchange_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.care_exchange.CozevaCareExchangePage",
+      "path": "pages/cozeva_care_exchange_page.py",
+      "line": 33,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_care_exchange_page_opened"
+      ]
+    },
+    {
+      "id": "pages.case_management.CozevaChartReviewPage",
+      "path": "pages/cozeva_case_management_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.case_management.CozevaCaseManagementPage",
+      "path": "pages/cozeva_case_management_page.py",
+      "line": 33,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_case_management_page_opened"
+      ]
+    },
+    {
+      "id": "pages.chart_review.CozevaChartReviewPage",
+      "path": "pages/cozeva_chart_review_page.py",
+      "line": 6,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.config_tools.CozevaChartReviewPage",
+      "path": "pages/cozeva_config_tools_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.config_tools.CozevaConfigToolsPage",
+      "path": "pages/cozeva_config_tools_page.py",
+      "line": 33,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_config_tools_page_opened"
+      ]
+    },
+    {
+      "id": "pages.connect.CozevaChartReviewPage",
+      "path": "pages/cozeva_connect_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.connect.CozevaConnectPage",
+      "path": "pages/cozeva_connect_page.py",
+      "line": 33,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_cozeva_connect_page_opened"
+      ]
+    },
+    {
+      "id": "pages.export.SidebarOptionMissing",
+      "path": "pages/cozeva_export_dashboard_page.py",
+      "line": 25,
+      "bases": [
+        "Exception"
+      ],
+      "public_methods": []
+    },
+    {
+      "id": "pages.export.CozevaExportDashboardPage",
+      "path": "pages/cozeva_export_dashboard_page.py",
+      "line": 29,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "normalize_ui_value",
+        "open_export_page",
+        "link_url",
+        "link_customer_id",
+        "trigger_export",
+        "get_chart_list_total",
+        "set_created_from_date",
+        "logout",
+        "relogin",
+        "open_export_dashboard",
+        "close_export_dashboard",
+        "close_dashboard_tabs",
+        "reopen_export_dashboard",
+        "check_dashboard_title",
+        "read_dashboard_counters",
+        "check_faq_popover",
+        "popover_text",
+        "get_dashboard_headers",
+        "wait_for_no_active_exports",
+        "count_dashboard_exports",
+        "open_dashboard_filter",
+        "get_type_filter_options",
+        "apply_type_filter",
+        "get_visible_row_types",
+        "cell",
+        "find_export_row",
+        "get_row_status",
+        "is_row_successful",
+        "is_failed_status",
+        "clear_download_dir",
+        "download_row_csv",
+        "has_validation_rules",
+        "validate_export_file",
+        "write"
+      ]
+    },
+    {
+      "id": "pages.file_upload.FileUploadFeaturePage",
+      "path": "pages/cozeva_file_upload_feature_page.py",
+      "line": 17,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "url",
+        "sample_path",
+        "available_samples",
+        "pick_random_samples",
+        "unique_name",
+        "upload_files",
+        "shown",
+        "text_of",
+        "open_support_activity",
+        "open_new_ticket_popup",
+        "fill_ticket_form",
+        "selected",
+        "mouse_click",
+        "keyboard",
+        "js_events",
+        "wait_for_upload_complete",
+        "attach_ticket_files",
+        "submit_ticket",
+        "open_support_list",
+        "read_ticket_id",
+        "ticket_in_list",
+        "open_delete_testing_data",
+        "delete_support_ticket",
+        "open_ticket_in_new_tab",
+        "ticket_attachment_links",
+        "download_attachment",
+        "same_as_sample",
+        "open_reply",
+        "fill_reply_text",
+        "attach_reply_files",
+        "send_reply",
+        "open_existing_tickets",
+        "find_existing_attachment",
+        "open_existing_attachment",
+        "close_ticket_tab",
+        "close_extra_tabs"
+      ]
+    },
+    {
+      "id": "pages.hcc.HCCSettings",
+      "path": "pages/cozeva_hcc_v28_page.py",
+      "line": 119,
+      "bases": [],
+      "public_methods": []
+    },
+    {
+      "id": "pages.hcc.CozevaHCCV28Page",
+      "path": "pages/cozeva_hcc_v28_page.py",
+      "line": 267,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "validate_patient_dashboard_scores",
+        "validate_provider_mspl",
+        "collect_measure_urls",
+        "navigate_support_tabs",
+        "measure_short_name",
+        "create_report_workbook",
+        "update_summary_sheet",
+        "run_hcc_v28_validation"
+      ]
+    },
+    {
+      "id": "pages.hedis.CozevaChartReviewPage",
+      "path": "pages/cozeva_hedis_hybrid_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.hedis.CozevaHedisHybridPage",
+      "path": "pages/cozeva_hedis_hybrid_page.py",
+      "line": 33,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_hedis_hybrid_page_opened"
+      ]
+    },
+    {
+      "id": "pages.login.CozevaLoginPage",
+      "path": "pages/cozeva_login_page.py",
+      "line": 40,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "go_to_login_page",
+        "enter_username",
+        "enter_password",
+        "click_login_button",
+        "enter_credentials_and_login"
+      ]
+    },
+    {
+      "id": "pages.mfa.CozevaMFAPage",
+      "path": "pages/cozeva_mfa_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_mfa_page_opened",
+        "wait_for_user_mfa_and_navigation"
+      ]
+    },
+    {
+      "id": "pages.mspl.CozevaMSPLPage",
+      "path": "pages/cozeva_mspl_page.py",
+      "line": 11,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_mspl_page_opened",
+        "fetch_mspl_type",
+        "click_on_random_patient",
+        "fetch_practice_names",
+        "click_on_practice_by_name",
+        "fetch_provider_names",
+        "click_on_provider_by_name",
+        "fetch_patient_names",
+        "fetch_global_search_data",
+        "click_on_performance_statistics_tab",
+        "click_on_network_comparison_tab",
+        "is_performance_statistics_ribbon_visible"
+      ]
+    },
+    {
+      "id": "pages.patient_dashboard.CozevaPatientDashboardPage",
+      "path": "pages/cozeva_patient_dashboard_page.py",
+      "line": 14,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_patient_dashboard_opened",
+        "click_more_info_header",
+        "get_pcp_name",
+        "get_pcp_hover_tooltip",
+        "check_pcp_name",
+        "check_pcp_attribution_on_hover",
+        "perform_pcp_checks",
+        "fetch_demographic_info",
+        "fetch_gaps",
+        "fetch_hcc_measures",
+        "fetch_quality_measures",
+        "fetch_multievent_measures",
+        "fetch_history_dropdown_names",
+        "click_history_dropdown_option",
+        "fetch_care_team_info",
+        "fetch_coverage_info",
+        "check_table_status",
+        "DME_table_has_data",
+        "immunization_table_has_data",
+        "labs_table_has_data",
+        "medication_table_has_data",
+        "problem_list_table_has_data",
+        "procedures_table_has_data",
+        "vitals_table_has_data"
+      ]
+    },
+    {
+      "id": "pages.payment_tool.CozevaPaymentToolPage",
+      "path": "pages/cozeva_payment_tool_page.py",
+      "line": 8,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "go_to_payment_tool_page",
+        "is_payment_tool_page_open",
+        "is_payment_tool_enabled",
+        "fetch_payment_tool_cards_per_cycle"
+      ]
+    },
+    {
+      "id": "pages.providers.CozevaProvidersPage",
+      "path": "pages/cozeva_providers_page.py",
+      "line": 8,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_providers_page_open",
+        "open_practices_tab",
+        "open_providers_tab",
+        "fetch_practice_names",
+        "fetch_provider_names",
+        "click_provider_by_name",
+        "click_practice_by_name"
+      ]
+    },
+    {
+      "id": "pages.query_automation.CozevaChartReviewPage",
+      "path": "pages/cozeva_query_automation_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.query_automation.CozevaQueryAutomationPage",
+      "path": "pages/cozeva_query_automation_page.py",
+      "line": 33,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_query_automation_page_opened"
+      ]
+    },
+    {
+      "id": "pages.reason_for_login.CozevaReasonForLoginPage",
+      "path": "pages/cozeva_reason_for_login_page.py",
+      "line": 10,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_reason_page_opened",
+        "enter_reason",
+        "click_submit",
+        "select_customer",
+        "enter_reason_select_customer_and_submit"
+      ]
+    },
+    {
+      "id": "pages.registries.CozevaRegistriesPage",
+      "path": "pages/cozeva_registries_page.py",
+      "line": 12,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "measure_by_metric_id",
+        "is_registries_page_opened",
+        "is_filter_icon_visible",
+        "is_registries_page_fully_opened",
+        "download_export_all_registries",
+        "click_on_deeplink",
+        "open_lob_dropdown",
+        "fetch_my_and_lob",
+        "switch_lob",
+        "switch_my",
+        "fetch_summary_bar_info",
+        "launch_overall_rating_trend_chart",
+        "close_overall_rating_trend_chart",
+        "is_trend_chart_opened",
+        "fetch_overall_rating_trend_chart_data",
+        "fetch_hcc_score",
+        "toggle_continuous_enrollment_checkbox",
+        "fetch_num_den_from_registry",
+        "click_on_measure_by_metric_id",
+        "fetch_measure_details",
+        "is_filter_panel_opened",
+        "open_filter_panel",
+        "filter_by_measure_abbr",
+        "click_on_random_metric"
+      ]
+    },
+    {
+      "id": "pages.secure_messaging.CozevaChartReviewPage",
+      "path": "pages/cozeva_secure_messaging_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.secure_messaging.CozevaSecureMessagingPage",
+      "path": "pages/cozeva_secure_messaging_page.py",
+      "line": 33,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_secure_messaging_page_opened"
+      ]
+    },
+    {
+      "id": "pages.support_tools.CozevaChartReviewPage",
+      "path": "pages/cozeva_support_tools_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.support_tools.CozevaSupportToolsPage",
+      "path": "pages/cozeva_support_tools_page.py",
+      "line": 33,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_support_tools_page_opened"
+      ]
+    },
+    {
+      "id": "pages.time_capsule.CozevaChartReviewPage",
+      "path": "pages/cozeva_time_capsule_page.py",
+      "line": 9,
+      "bases": [
+        "BasePage"
+      ],
+      "duplicate_class_name": true,
+      "public_methods": [
+        "is_chart_review_page_opened"
+      ]
+    },
+    {
+      "id": "pages.time_capsule.CozevaTimeCapsulePage",
+      "path": "pages/cozeva_time_capsule_page.py",
+      "line": 33,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "is_time_capsule_page_opened"
+      ]
+    },
+    {
+      "id": "pages.users.CozevaUsersPage",
+      "path": "pages/cozeva_users_page.py",
+      "line": 6,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "filter_search_field",
+        "masquerade_as_user",
+        "get_user_table_entries",
+        "get_user_info_from_entry",
+        "select_user_entry_checkbox",
+        "is_masquerade_page_opened",
+        "check_masquerade_username_field",
+        "enter_reason_for_masquerade",
+        "enter_signature_for_masquerade",
+        "submit_masquerade",
+        "is_eula_page_opened",
+        "skip_eula"
+      ]
+    },
+    {
+      "id": "pages.wiki.WikiHomePage",
+      "path": "pages/wiki_homepage.py",
+      "line": 7,
+      "bases": [
+        "BasePage"
+      ],
+      "public_methods": [
+        "click_search_bar",
+        "clear_search_bar",
+        "search",
+        "go_to_homepage",
+        "get_suggestions",
+        "get_suggestions_from_search_term",
+        "suggestion_dropdown_exists",
+        "click_suggestion",
+        "languages_element_exists",
+        "wiki_logo_exists",
+        "get_top_languages_list",
+        "click_language_by_name"
+      ]
+    }
+  ],
+  "additional_framework_classes": [
+    {
+      "id": "core.config.Config",
+      "path": "core/config.py",
+      "source_ref": "core/config.py:45-142",
+      "methods": [
+        "get_customers_json_path",
+        "get_base_url",
+        "get_browser",
+        "get_test_env",
+        "is_headless",
+        "get_timeout",
+        "get_credentials",
+        "get_screenshots_dir",
+        "get_reports_dir",
+        "setup_directories"
+      ]
+    },
+    {
+      "id": "core.driver_factory.WebDriverFactory",
+      "path": "core/driver_factory.py",
+      "source_ref": "core/driver_factory.py:15-177",
+      "methods": [
+        "get_driver",
+        "release_driver_from_profile",
+        "_get_chrome_driver",
+        "_get_firefox_driver",
+        "_get_edge_driver"
+      ]
+    },
+    {
+      "id": "core.wait_helpers.WaitHelpers",
+      "path": "core/wait_helpers.py",
+      "source_ref": "core/wait_helpers.py:4-39",
+      "methods": [
+        "wait_for_element_visible",
+        "wait_for_element_invisible",
+        "wait_for_element_clickable",
+        "wait_for_element_present",
+        "wait_for_staleness_of"
+      ]
+    },
+    {
+      "id": "core.helpers.Helpers",
+      "path": "core/helpers.py",
+      "source_ref": "core/helpers.py:12-176",
+      "methods": [
+        "take_screenshot",
+        "wait",
+        "generate_unique_email",
+        "generate_unique_username",
+        "scroll_to_bottom",
+        "scroll_to_top",
+        "switch_to_new_window",
+        "close_current_window_and_switch_back",
+        "get_element_attribute",
+        "highlight_element",
+        "action_click",
+        "fetch_downloaded_file",
+        "does_file_have_data",
+        "delete_file"
+      ]
+    },
+    {
+      "id": "config.config_assists.ConfigAssists",
+      "path": "config/config_assists.py",
+      "source_ref": "config/config_assists.py:57-487",
+      "methods": [
+        "create_first_time_setup",
+        "save_tester_account",
+        "create_run_id",
+        "fetch_first_inactive_profile",
+        "_require_rc",
+        "_log",
+        "add_log_start",
+        "add_log_test_case",
+        "add_log_update",
+        "add_log_end",
+        "add_log_force_skip",
+        "add_log_error",
+        "add_log_heartbeat",
+        "add_log_failed"
+      ]
+    },
+    {
+      "id": "config.rtvsdb.RTVSDB",
+      "path": "config/rtvsdb.py",
+      "source_ref": "config/rtvsdb.py:46-1141",
+      "methods": [
+        "run_query",
+        "close",
+        "create_table",
+        "initialize_chrome_profiles",
+        "claim_first_inactive_chrome_profile",
+        "insert_test_run",
+        "insert_test_log",
+        "mark_test_failure",
+        "finish_run"
+      ]
+    },
+    {
+      "id": "config.controller_gui.ControllerWindow",
+      "path": "config/controller_gui.py",
+      "source_ref": "config/controller_gui.py:1500-2909",
+      "methods": [
+        "_build_setup_tab",
+        "_refresh_home_status",
+        "_run_setup",
+        "_open_assets_folder",
+        "_query_profiles",
+        "_refresh_profiles_table",
+        "_query_runs",
+        "_query_logs",
+        "_refresh_tests_views",
+        "_refresh_logs_for_selected_run",
+        "_launch_run_from_config",
+        "_on_run_finished",
+        "_on_run_failed",
+        "_cleanup_worker"
+      ]
+    },
+    {
+      "id": "config.controller_gui.RunTestForm",
+      "path": "config/controller_gui.py",
+      "source_ref": "config/controller_gui.py:697-1300",
+      "methods": [
+        "get_config"
+      ]
+    },
+    {
+      "id": "config.controller_gui.FirstTimeSetupTesterDialog",
+      "path": "config/controller_gui.py",
+      "source_ref": "config/controller_gui.py:1339-1500",
+      "methods": []
+    },
+    {
+      "id": "config.controller_gui.TestRunWorker",
+      "path": "config/controller_gui.py",
+      "source_ref": "config/controller_gui.py:567-675",
+      "methods": [
+        "run"
+      ]
+    },
+    {
+      "id": "config.report_generator.ReportGenerator",
+      "path": "config/report_generator.py",
+      "source_ref": "config/report_generator.py:11-660",
+      "methods": [
+        "generate_html",
+        "generate_xlsx"
+      ]
+    },
+    {
+      "id": "core.rtvs_runner.Job",
+      "path": "core/rtvs_runner.py",
+      "source_ref": "core/rtvs_runner.py:21-25",
+      "methods": []
+    }
+  ],
+  "gui_components": [
+    {
+      "id": "controller-window",
+      "class": "ControllerWindow",
+      "pages": [
+        "Home",
+        "Run a test",
+        "Results",
+        "Chrome profiles",
+        "Customer accounts"
+      ],
+      "source_ref": "config/controller_gui.py:1500-1634"
+    },
+    {
+      "id": "run-form",
+      "class": "RunTestForm",
+      "purpose": "Collect run/package/environment/client/role/browser and advanced inputs.",
+      "source_ref": "config/controller_gui.py:697-1300"
+    },
+    {
+      "id": "tester-account-dialog",
+      "class": "FirstTimeSetupTesterDialog",
+      "purpose": "Collect tester account metadata and credentials for the setup flow.",
+      "source_ref": "config/controller_gui.py:1339-1500"
+    },
+    {
+      "id": "test-run-worker",
+      "class": "TestRunWorker",
+      "base": "QThread",
+      "signals": [
+        "run_finished(str, str)",
+        "run_failed(str, str)"
+      ],
+      "terminal_statuses": [
+        "DONE",
+        "Done with Failures",
+        "ERR"
+      ],
+      "source_ref": "config/controller_gui.py:567-675"
+    }
+  ],
+  "configuration_keys": [
+    {
+      "name": "BASE_URL",
+      "type": "string",
+      "default": "https://www.cozeva.com",
+      "source_ref": "core/config.py:49"
+    },
+    {
+      "name": "RTVS_DATA_DIR",
+      "type": "Path",
+      "default": "platform-specific user data directory",
+      "source_ref": "core/config.py:20-30,58-59"
+    },
+    {
+      "name": "RTVS_CUSTOMERS_JSON",
+      "type": "string/path",
+      "default": "customers1.json",
+      "source_ref": "core/config.py:61-70"
+    },
+    {
+      "name": "RTVS_DB_PATH",
+      "type": "Path",
+      "default": "<RTVS_DATA_DIR>/rtvs_database.db",
+      "source_ref": "core/config.py:72-73"
+    },
+    {
+      "name": "RTVS_DOWNLOADS_DIR",
+      "type": "Path",
+      "default": "<RTVS_DATA_DIR>/downloads",
+      "source_ref": "core/config.py:75-76"
+    },
+    {
+      "name": "BROWSER",
+      "type": "string",
+      "default": "chrome",
+      "source_ref": "core/config.py:82"
+    },
+    {
+      "name": "HEADLESS",
+      "type": "boolean",
+      "default": false,
+      "source_ref": "core/config.py:83"
+    },
+    {
+      "name": "TEST_ENV",
+      "type": "string",
+      "default": "PROD",
+      "source_ref": "core/config.py:86"
+    },
+    {
+      "name": "DEFAULT_TIMEOUT",
+      "type": "integer",
+      "default": 10,
+      "source_ref": "core/config.py:89"
+    },
+    {
+      "name": "PAGE_LOAD_TIMEOUT",
+      "type": "integer",
+      "default": 30,
+      "consumer_status": "not established",
+      "source_ref": "core/config.py:90"
+    },
+    {
+      "name": "IMPLICIT_WAIT",
+      "type": "integer",
+      "default": 0,
+      "consumer_status": "not established",
+      "source_ref": "core/config.py:91"
+    },
+    {
+      "name": "CS2_RTVS_User",
+      "type": "optional string",
+      "default": null,
+      "sensitive": true,
+      "source_ref": "core/config.py:93-96,127-131"
+    },
+    {
+      "name": "CS2_RTVS_Password",
+      "type": "optional string",
+      "default": null,
+      "sensitive": true,
+      "source_ref": "core/config.py:93-96,127-131"
+    },
+    {
+      "name": "TEST_USERNAME",
+      "type": "string",
+      "default": "",
+      "sensitive": true,
+      "source_ref": "core/config.py:94"
+    },
+    {
+      "name": "TEST_PASSWORD",
+      "type": "string",
+      "default": "",
+      "sensitive": true,
+      "source_ref": "core/config.py:95"
+    },
+    {
+      "name": "REASON_FOR_LOGIN",
+      "type": "string",
+      "default": "<redacted source default>",
+      "consumer_status": "not established",
+      "source_ref": "core/config.py:96"
+    },
+    {
+      "name": "SCREENSHOT_ON_FAILURE",
+      "type": "boolean",
+      "default": true,
+      "consumer_status": "not established",
+      "source_ref": "core/config.py:99"
+    },
+    {
+      "name": "SCREENSHOTS_DIR",
+      "type": "Path",
+      "default": "<RTVS_DATA_DIR>/screenshots",
+      "source_ref": "core/config.py:100"
+    },
+    {
+      "name": "REPORTS_DIR",
+      "type": "Path",
+      "default": "<RTVS_DATA_DIR>/reports",
+      "source_ref": "core/config.py:101"
+    },
+    {
+      "name": "LOG_LEVEL",
+      "type": "string",
+      "default": "INFO",
+      "consumer_status": "not established",
+      "source_ref": "core/config.py:104"
+    },
+    {
+      "name": "RTVS_PYTHON",
+      "type": "optional executable path",
+      "default": null,
+      "source_ref": "config/config_assists.py:190-205; core/rtvs_runner.py:28-51"
+    },
+    {
+      "name": "RTVS_HCC_YEAR",
+      "type": "optional run string",
+      "default": null,
+      "source_ref": "config/controller_gui.py:489-496,1265-1270"
+    },
+    {
+      "name": "RTVS_HCC_MEASURES",
+      "type": "optional run string",
+      "default": null,
+      "source_ref": "config/controller_gui.py:489-496,1265-1270"
+    },
+    {
+      "name": "RTVS_HCC_PROVIDER_COUNT",
+      "type": "optional run string",
+      "default": null,
+      "source_ref": "config/controller_gui.py:489-496,1265-1270"
+    },
+    {
+      "name": "RTVS_HCC_PATIENT_COUNT",
+      "type": "optional run string",
+      "default": null,
+      "source_ref": "config/controller_gui.py:489-496,1265-1270"
+    },
+    {
+      "name": "RTVS_HCC_PATIENT_DASHBOARD",
+      "type": "optional run string",
+      "default": null,
+      "source_ref": "config/controller_gui.py:489-496,1265-1270"
+    },
+    {
+      "name": "RTVS_HCC_LOB",
+      "type": "optional run string",
+      "default": null,
+      "source_ref": "config/controller_gui.py:489-496,1265-1270"
+    },
+    {
+      "name": "PYTEST_XDIST_WORKER",
+      "type": "string",
+      "default": "local",
+      "source_ref": "config/config_assists.py:398"
+    },
+    {
+      "name": "LOCALAPPDATA",
+      "type": "OS path string",
+      "default": null,
+      "source_ref": "core/config.py:20-30"
+    },
+    {
+      "name": "APPDATA",
+      "type": "OS path string",
+      "default": null,
+      "source_ref": "core/config.py:20-30"
+    },
+    {
+      "name": "XDG_DATA_HOME",
+      "type": "OS path string",
+      "default": null,
+      "source_ref": "core/config.py:20-30"
+    },
+    {
+      "name": "RTVS_ROOT",
+      "type": "optional path string",
+      "default": null,
+      "source_ref": "config/rtvsdb.py:15-25"
+    }
+  ],
+  "database": {
+    "engine": "SQLite",
+    "connection_settings": {
+      "foreign_keys": true,
+      "journal_mode": "WAL",
+      "synchronous": "NORMAL",
+      "busy_timeout_ms": 30000
+    },
+    "source_ref": "config/rtvsdb.py:46-77",
+    "tables": [
+      {
+        "name": "tester_info",
+        "columns": [
+          "id INTEGER PRIMARY KEY AUTOINCREMENT",
+          "email TEXT NOT NULL",
+          "reason_for_login TEXT NOT NULL",
+          "signature TEXT NOT NULL",
+          "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        ],
+        "migration": "legacy credential columns are removed by rebuilding table"
+      },
+      {
+        "name": "test_packages",
+        "columns": [
+          "id INTEGER PRIMARY KEY AUTOINCREMENT",
+          "test_package_name TEXT NOT NULL UNIQUE",
+          "category TEXT NOT NULL",
+          "description TEXT NOT NULL",
+          "availability TEXT NOT NULL",
+          "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        ]
+      },
+      {
+        "name": "chrome_profiles",
+        "columns": [
+          "id INTEGER PRIMARY KEY AUTOINCREMENT",
+          "profile_name TEXT NOT NULL UNIQUE",
+          "owner_username TEXT",
+          "currently_running TEXT",
+          "is_active BOOLEAN NOT NULL DEFAULT 0",
+          "active_for_days INTEGER NOT NULL DEFAULT 0",
+          "last_mfa_time TEXT NOT NULL DEFAULT '2020-01-01 00:00:00'"
+        ]
+      },
+      {
+        "name": "customers",
+        "columns": [
+          "customer_id INTEGER PRIMARY KEY",
+          "customer_name TEXT NOT NULL",
+          "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        ]
+      },
+      {
+        "name": "customer_accounts",
+        "columns": [
+          "customer_id INTEGER NOT NULL",
+          "role TEXT NOT NULL",
+          "username TEXT NOT NULL",
+          "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        ],
+        "primary_key": [
+          "customer_id",
+          "role"
+        ],
+        "foreign_keys": [
+          "customer_id REFERENCES customers(customer_id) ON DELETE CASCADE"
+        ]
+      },
+      {
+        "name": "test_runs",
+        "columns": [
+          "id INTEGER PRIMARY KEY AUTOINCREMENT",
+          "run_id TEXT NOT NULL UNIQUE",
+          "prefix TEXT NOT NULL DEFAULT 'RTVS'",
+          "category TEXT NOT NULL",
+          "env TEXT NOT NULL",
+          "test_package TEXT NOT NULL",
+          "test_package_desc TEXT",
+          "browsers TEXT NOT NULL",
+          "clients TEXT",
+          "user_roles TEXT",
+          "threads INTEGER NOT NULL DEFAULT 1",
+          "multiprocessing INTEGER NOT NULL DEFAULT 0",
+          "started_at TEXT NOT NULL",
+          "ended_at TEXT",
+          "status TEXT NOT NULL DEFAULT 'RUNNING'",
+          "failed_cases INTEGER NOT NULL DEFAULT 0",
+          "last_heartbeat_at TEXT",
+          "last_update_at TEXT",
+          "last_update_message TEXT",
+          "unique_id TEXT NOT NULL",
+          "other_info_json TEXT",
+          "total_tests INTEGER NOT NULL DEFAULT 0",
+          "completed_tests INTEGER NOT NULL DEFAULT 0"
+        ]
+      },
+      {
+        "name": "test_logs",
+        "columns": [
+          "id INTEGER PRIMARY KEY AUTOINCREMENT",
+          "run_id TEXT NOT NULL REFERENCES test_runs(run_id) ON DELETE CASCADE",
+          "test_case_id TEXT",
+          "browser TEXT",
+          "package TEXT",
+          "test_name TEXT",
+          "client_id TEXT",
+          "role TEXT",
+          "username TEXT",
+          "pid INTEGER",
+          "worker TEXT",
+          "type TEXT NOT NULL",
+          "status TEXT",
+          "message TEXT",
+          "time TEXT",
+          "comment TEXT",
+          "url TEXT",
+          "timestamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",
+          "time_taken_ms INTEGER"
+        ]
+      }
+    ],
+    "indexes": [
+      "idx_customer_accounts_customer(customer_id)",
+      "idx_test_runs_run_id(run_id)",
+      "idx_test_runs_status(status)",
+      "idx_test_logs_run_id(run_id)",
+      "idx_test_logs_run_id_ts(run_id,timestamp)",
+      "idx_test_logs_run_id_test(run_id,test_name)"
+    ],
+    "profile_status_codes": {
+      "-2": "MFA age at least 30 days",
+      "-1": "MFA age at least 28 but less than 30 days",
+      "0": "inactive/valid",
+      "1": "active/claimed"
+    },
+    "run_statuses": [
+      "RUNNING",
+      "DONE",
+      "Done with Failures",
+      "ERR"
+    ],
+    "source_refs": [
+      "config/rtvsdb.py:159-207",
+      "config/rtvsdb.py:345-357",
+      "config/rtvsdb.py:470-498",
+      "config/rtvsdb.py:552-731",
+      "config/rtvsdb.py:733-1005",
+      "config/rtvsdb.py:1007-1141"
+    ]
+  },
+  "features": [
+    {
+      "id": "sidebar",
+      "test_module": "tests/test_sidebar_feature.py",
+      "coverage": "support/practice/provider sidebar options and navigation"
+    },
+    {
+      "id": "registries",
+      "test_module": "tests/test_registries_feature.py",
+      "coverage": "support registry interactions, filters and measures"
+    },
+    {
+      "id": "global-search",
+      "test_module": "tests/test_global_search_feature.py",
+      "coverage": "practice/provider/patient search result behavior"
+    },
+    {
+      "id": "patient-dashboard",
+      "test_module": "tests/test_patient_dashboard_feature.py",
+      "coverage": "dashboard measures, history and patient context"
+    },
+    {
+      "id": "analytics",
+      "test_modules": [
+        "tests/test_analytics.py",
+        "tests/test_analytics_feature.py"
+      ],
+      "coverage": "landing page, worksheet interactions and quality overview workbook"
+    },
+    {
+      "id": "general-navigation",
+      "test_module": "tests/test_general_navigations.py",
+      "coverage": "role-specific sidebar/registry navigation"
+    },
+    {
+      "id": "apptray",
+      "test_module": "tests/test_apptray_feature.py",
+      "coverage": "app tray options and access states"
+    },
+    {
+      "id": "export-dashboard",
+      "test_module": "tests/test_export_dashboard_feature.py",
+      "coverage": "export dashboard status, filters, download and file validation"
+    },
+    {
+      "id": "file-upload",
+      "test_module": "tests/test_file_upload_feature.py",
+      "coverage": "support activity ticket and attachment upload/download/reply"
+    },
+    {
+      "id": "hcc-v28",
+      "test_module": "tests/test_hcc_v28_feature.py",
+      "coverage": "HCC v28 validation and workbook output"
+    },
+    {
+      "id": "home-page",
+      "test_module": "tests/test_home_page.py",
+      "coverage": "page load, search suggestions and language selection"
+    }
+  ],
+  "test_packages": {
+    "package_markers": [
+      "CozevaComboPack1",
+      "CozevaComboPack2",
+      "SidebarTestPackage",
+      "RegistriesTestPackage",
+      "GlobalSearchTestPackage",
+      "PatientDashboardTestPackage",
+      "GeneralNavPackage",
+      "ApptrayTestPackage",
+      "AnalyticsTestPackage",
+      "ExportDashboardTestPackage",
+      "FileUploadTestPackage",
+      "HomePageComboPack1",
+      "HCCV28ValidationPackage"
+    ],
+    "test_function_markers": [
+      "SupportSidebar",
+      "PracticeSidebar",
+      "ProviderSidebar",
+      "SupportRegistries",
+      "GlobalSearch",
+      "PatientDashboard",
+      "AnalyticsLandingPage",
+      "SupportRegistryNavs",
+      "PracticeRegistryNavs",
+      "ProviderRegistryNavs",
+      "SupportExportDashboard",
+      "SupportFileUpload",
+      "HomePageSearchRegressionPackage",
+      "HomePageLanguagesRegressionPackage"
+    ],
+    "conftest_markers": [
+      "smoke",
+      "regression",
+      "login",
+      "dashboard",
+      "registries",
+      "no_teardown"
+    ],
+    "json_catalog_path": "assets/test_packages.json",
+    "discrepancies": [
+      "CozevaComboPack2 is registered/used but absent from JSON catalog.",
+      "ClientScoresDaily and PracticeProviderDaily appear in JSON but are not pytest markers.",
+      "Home-page marker groups are not package entries in JSON."
+    ],
+    "source_refs": [
+      "pytest.ini:22-43",
+      "conftest.py:231-244",
+      "assets/test_packages.json:1-95"
+    ]
+  },
+  "test_functions": [
+    {
+      "id": "test_support_sidebar",
+      "path": "tests/test_sidebar_feature.py",
+      "markers": [
+        "SupportSidebar",
+        "CozevaComboPack1",
+        "SidebarTestPackage"
+      ],
+      "logical_case_ids": [
+        "F_01_01",
+        "F_01_02"
+      ]
+    },
+    {
+      "id": "test_practice_sidebar",
+      "path": "tests/test_sidebar_feature.py",
+      "markers": [
+        "PracticeSidebar",
+        "CozevaComboPack1",
+        "SidebarTestPackage"
+      ],
+      "logical_case_ids": [
+        "F_01_03",
+        "F_01_04"
+      ]
+    },
+    {
+      "id": "test_provider_sidebar",
+      "path": "tests/test_sidebar_feature.py",
+      "markers": [
+        "ProviderSidebar",
+        "CozevaComboPack1",
+        "SidebarTestPackage"
+      ],
+      "logical_case_ids": [
+        "F_01_05",
+        "F_01_06"
+      ]
+    },
+    {
+      "id": "test_support_registries",
+      "path": "tests/test_registries_feature.py",
+      "markers": [
+        "SupportRegistries",
+        "CozevaComboPack1",
+        "RegistriesTestPackage"
+      ],
+      "logical_case_ids": [
+        "F_02_02",
+        "F_02_03",
+        "F_02_04",
+        "F_02_05",
+        "F_02_06",
+        "F_02_07",
+        "F_02_09",
+        "F_02_10",
+        "F_02_13"
+      ],
+      "commented_only_ids": [
+        "F_02_01"
+      ]
+    },
+    {
+      "id": "test_global_search",
+      "path": "tests/test_global_search_feature.py",
+      "markers": [
+        "GlobalSearch",
+        "CozevaComboPack1",
+        "GlobalSearchTestPackage"
+      ],
+      "logical_case_ids": [
+        "F_03_01",
+        "F_03_02",
+        "F_03_03",
+        "F_03_04",
+        "F_03_05",
+        "F_03_06"
+      ]
+    },
+    {
+      "id": "test_patient_dashboard",
+      "path": "tests/test_patient_dashboard_feature.py",
+      "markers": [
+        "PatientDashboard",
+        "CozevaComboPack1",
+        "PatientDashboardTestPackage"
+      ],
+      "logical_case_ids": [
+        "F_04_01",
+        "F_04_02",
+        "F_04_03",
+        "F_04_04",
+        "F_04_05",
+        "F_04_06",
+        "F_04_07"
+      ]
+    },
+    {
+      "id": "test_analytics_page",
+      "path": "tests/test_analytics.py",
+      "markers": [
+        "AnalyticsLandingPage",
+        "AnalyticsTestPackage"
+      ],
+      "logical_case_ids": [
+        "F_06_01",
+        "F_06_02",
+        "F_06_04",
+        "F_06_05"
+      ]
+    },
+    {
+      "id": "test_analytics_worksheets_for_current_year",
+      "path": "tests/test_analytics.py",
+      "markers": [
+        "AnalyticsTestPackage"
+      ],
+      "logical_case_pattern": "WS_{i + 1:02}",
+      "case_count": null,
+      "case_count_reason": "depends on runtime iteration"
+    },
+    {
+      "id": "test_supportRegistryNavs",
+      "path": "tests/test_general_navigations.py",
+      "markers": [
+        "SupportRegistryNavs",
+        "CozevaComboPack1",
+        "GeneralNavPackage"
+      ],
+      "logical_case_ids": [
+        "F_09_01",
+        "F_09_02",
+        "F_09_03",
+        "F_09_04",
+        "F_09_05"
+      ]
+    },
+    {
+      "id": "test_practiceRegistryNavs",
+      "path": "tests/test_general_navigations.py",
+      "markers": [
+        "PracticeRegistryNavs",
+        "CozevaComboPack1",
+        "GeneralNavPackage"
+      ],
+      "logical_case_ids": [
+        "F_09_06",
+        "F_09_07",
+        "F_09_08",
+        "F_09_09"
+      ]
+    },
+    {
+      "id": "test_providerRegistryNavs",
+      "path": "tests/test_general_navigations.py",
+      "markers": [
+        "ProviderRegistryNavs",
+        "CozevaComboPack1",
+        "GeneralNavPackage"
+      ],
+      "logical_case_ids": [
+        "F_09_10",
+        "F_09_11",
+        "F_09_12"
+      ]
+    },
+    {
+      "id": "test_apptray_options",
+      "path": "tests/test_apptray_feature.py",
+      "markers": [
+        "CozevaComboPack1",
+        "ApptrayTestPackage"
+      ],
+      "logical_case_ids": [
+        "F_10_01",
+        "F_10_02_01",
+        "F_10_02_02",
+        "F_10_02_03",
+        "F_10_02_04",
+        "F_10_02_05",
+        "F_10_02_06",
+        "F_10_02_07",
+        "F_10_02_08",
+        "F_10_02_09",
+        "F_10_02_10",
+        "F_10_02_11",
+        "F_10_02_12",
+        "F_10_02_13"
+      ]
+    },
+    {
+      "id": "test_support_export_dashboard",
+      "path": "tests/test_export_dashboard_feature.py",
+      "markers": [
+        "SupportExportDashboard",
+        "ExportDashboardTestPackage"
+      ],
+      "logical_case_ids": [],
+      "logical_case_ids_dynamic": true,
+      "notes": "Full generated ID set was not retained in static review."
+    },
+    {
+      "id": "test_support_file_upload",
+      "path": "tests/test_file_upload_feature.py",
+      "markers": [
+        "SupportFileUpload",
+        "FileUploadTestPackage"
+      ],
+      "logical_case_ids": [
+        "F_12_18_5",
+        "F_12_19_1"
+      ],
+      "logical_case_ids_dynamic": true,
+      "notes": "Row-based F_12_* IDs are generated; the complete runtime set is unknown."
+    },
+    {
+      "id": "test_hcc_v28_validation",
+      "path": "tests/test_hcc_v28_feature.py",
+      "markers": [
+        "HCCV28ValidationPackage"
+      ],
+      "logical_case_ids": [
+        "HCC_V28_99"
+      ]
+    },
+    {
+      "id": "test_home_page_loads",
+      "path": "tests/test_home_page.py",
+      "markers": [
+        "smoke",
+        "HomePageComboPack1",
+        "HomePageSearchRegressionPackage",
+        "HomePageLanguagesRegressionPackage"
+      ],
+      "logical_case_ids": []
+    },
+    {
+      "id": "test_search_suggestions",
+      "path": "tests/test_home_page.py",
+      "markers": [
+        "smoke",
+        "HomePageComboPack1",
+        "HomePageSearchRegressionPackage"
+      ],
+      "parameters": [
+        "India",
+        "Australia"
+      ],
+      "logical_case_ids": []
+    },
+    {
+      "id": "test_click_search_suggestion",
+      "path": "tests/test_home_page.py",
+      "markers": [
+        "smoke",
+        "HomePageComboPack1",
+        "HomePageSearchRegressionPackage"
+      ],
+      "logical_case_ids": []
+    },
+    {
+      "id": "test_top_languages_displayed",
+      "path": "tests/test_home_page.py",
+      "markers": [
+        "smoke",
+        "HomePageComboPack1",
+        "HomePageLanguagesRegressionPackage"
+      ],
+      "logical_case_ids": []
+    },
+    {
+      "id": "test_click_top_language",
+      "path": "tests/test_home_page.py",
+      "markers": [
+        "smoke",
+        "HomePageComboPack1",
+        "HomePageLanguagesRegressionPackage"
+      ],
+      "logical_case_ids": []
+    },
+    {
+      "id": "test_quality_overview_wb",
+      "path": "tests/test_analytics_feature.py",
+      "markers": [
+        "CozevaComboPack2",
+        "AnalyticsTestPackage"
+      ],
+      "logical_case_ids": []
+    }
+  ],
+  "return_contracts": [
+    {
+      "method": "BasePage.fetch_datatable_info",
+      "contract": "Visible info text or None on timeout.",
+      "source_ref": "core/base_page.py:299-307"
+    },
+    {
+      "method": "BasePage.switch_tab",
+      "contract": "True on successful switch; implicitly None on timeout.",
+      "source_ref": "core/base_page.py:309-318"
+    },
+    {
+      "method": "BasePage.switch_tab_and_close_current",
+      "contract": "Returns False unconditionally in current implementation.",
+      "source_ref": "core/base_page.py:320-329"
+    },
+    {
+      "method": "BasePage.ajax_preloader_wait",
+      "contract": "Boolean; strict mode rethrows disappearance timeout.",
+      "source_ref": "core/base_page.py:207-283"
+    },
+    {
+      "method": "HeaderNavBar.open_apptray_dropdown",
+      "contract": "True and list of visible option labels or raises if not visible.",
+      "source_ref": "core/base_page.py:546-565"
+    },
+    {
+      "method": "HeaderNavBar.click_apptray_*",
+      "contract": "False if href is locked; True after click.",
+      "source_ref": "core/base_page.py:567-695"
+    },
+    {
+      "method": "CozevaHCCV28Page.run_hcc_v28_validation",
+      "contract": "Path",
+      "source_ref": "pages/cozeva_hcc_v28_page.py:990"
+    },
+    {
+      "method": "CozevaPatientDashboardPage.check_table_status",
+      "contract": "Patient-history status model should be explicitly compared: DATA_PRESENT, TABLE_RENDERED, NO_TABLE_VISIBLE; verify current implementation before use.",
+      "source_ref": "pages/cozeva_patient_dashboard_page.py:524-594"
+    }
+  ],
+  "status_enumerations": {
+    "chrome_profile": {
+      "-2": "MFA age at least 30 days",
+      "-1": "MFA age 28 to less than 30 days",
+      "0": "inactive/valid",
+      "1": "active/claimed"
+    },
+    "run": [
+      "RUNNING",
+      "DONE",
+      "Done with Failures",
+      "ERR"
+    ],
+    "test_log_event_types": [
+      "start",
+      "test_case",
+      "update",
+      "end",
+      "force_skip",
+      "error",
+      "heartbeat"
+    ],
+    "test_log_statuses": [
+      "Info",
+      "Success",
+      "Skipped",
+      "Error",
+      "Failed"
+    ],
+    "patient_history_table": [
+      "DATA_PRESENT",
+      "TABLE_RENDERED",
+      "NO_TABLE_VISIBLE"
+    ],
+    "patient_history_status_evidence": "AGENTS.md describes the expected contract; verify the current source implementation before treating every value as implemented."
+  },
+  "reporting": {
+    "generator": "config/report_generator.py",
+    "html_template": "config/template/report_template_combinedco.html",
+    "html_output_pattern": "Report_<run_id>.html",
+    "spreadsheet_output_pattern": "report_<client>_<role>_<browser>.xlsx",
+    "template_inputs": [
+      "data",
+      "total",
+      "passed",
+      "failed",
+      "icon_path",
+      "run_summary"
+    ],
+    "template_data_contract": {
+      "data_tree": "environment -> suite -> test list",
+      "test_fields": [
+        "test_case_id",
+        "test_case_name",
+        "status",
+        "comment",
+        "time",
+        "url",
+        "logs"
+      ],
+      "log_fields": [
+        "timestamp",
+        "type",
+        "status",
+        "message"
+      ]
+    },
+    "stylesheets": [
+      "dashboard.css",
+      "sidebar.css",
+      "graphs.css",
+      "sections.css",
+      "profile.css",
+      "snake.css"
+    ],
+    "javascript_load_order": [
+      "utils.js",
+      "navigation.js",
+      "graphs.js",
+      "sections.js",
+      "profile.js",
+      "snake.js",
+      "app.js"
+    ],
+    "external_assets": [
+      "Chart.js loaded from jsDelivr CDN"
+    ],
+    "source_refs": [
+      "config/report_generator.py:22-117,535-660",
+      "config/template/report_template_combinedco.html:8-57,135-169,240-402,480-527",
+      "config/template/js/"
+    ]
+  },
+  "build_configuration": {
+    "workflow": ".github/workflows/build-python-app.yml",
+    "operating_system": "windows-latest",
+    "python": "3.14",
+    "packager": "PyInstaller",
+    "mode": [
+      "--onefile",
+      "--windowed"
+    ],
+    "entry_point": "rtvs2_app.py",
+    "executable_name": "RTVS_Master.exe",
+    "artifact_name": "app-windows",
+    "test_suite_run_in_ci": false,
+    "release_trigger": "matching v* or release-* tag after build job",
+    "workflow_source_refs": [
+      ".github/workflows/build-python-app.yml:3-10",
+      ".github/workflows/build-python-app.yml:17-69",
+      ".github/workflows/build-python-app.yml:71-105"
+    ]
+  },
+  "technical_risks": [
+    {
+      "id": "RTVS-TD-01",
+      "severity": "high",
+      "classification": "confirmed",
+      "summary": "run_debug.py indexes a missing dictionary key and raises KeyError.",
+      "source_ref": "run_debug.py:1-3"
+    },
+    {
+      "id": "RTVS-TD-02",
+      "severity": "high",
+      "classification": "confirmed",
+      "summary": "switch_tab_and_close_current returns False unconditionally.",
+      "source_ref": "core/base_page.py:320-329"
+    },
+    {
+      "id": "RTVS-TD-03",
+      "severity": "high",
+      "classification": "confirmed behavior/reliability risk",
+      "summary": "Broad exception handling and JavaScript click fallback can mask interaction failures.",
+      "source_ref": "core/base_page.py:59-84,116-158"
+    },
+    {
+      "id": "RTVS-TD-04",
+      "severity": "high",
+      "classification": "confirmed unsafe SQL construction",
+      "summary": "MFA profile update interpolates values into SQL instead of binding parameters.",
+      "source_ref": "config/rtvsdb.py:552-570"
+    },
+    {
+      "id": "RTVS-TD-05",
+      "severity": "high",
+      "classification": "confirmed operational risk",
+      "summary": "Default environment configuration points at PROD; live tests require explicit authorization.",
+      "source_ref": "core/config.py:49,86"
+    },
+    {
+      "id": "RTVS-TD-06",
+      "severity": "high",
+      "classification": "confirmed validation gap",
+      "summary": "CI does not run pytest.",
+      "source_ref": ".github/workflows/build-python-app.yml"
+    },
+    {
+      "id": "RTVS-TD-07",
+      "severity": "medium",
+      "classification": "confirmed",
+      "summary": "Package JSON and pytest marker registries have inconsistencies.",
+      "source_ref": "pytest.ini:22-43; conftest.py:231-244; assets/test_packages.json:1-95"
+    },
+    {
+      "id": "RTVS-TD-08",
+      "severity": "medium",
+      "classification": "confirmed",
+      "summary": "CozevaChartReviewPage is duplicated across multiple page modules.",
+      "source_ref": "See class inventory in RTVS2_TEST_CATALOG.md."
+    },
+    {
+      "id": "RTVS-TD-09",
+      "severity": "medium",
+      "classification": "confirmed behavior/reliability risk",
+      "summary": "Root-element search ignores timeout and AJAX preloader waits can miss brief appearance.",
+      "source_ref": "core/base_page.py:36-57,207-283"
+    },
+    {
+      "id": "RTVS-TD-10",
+      "severity": "medium",
+      "classification": "confirmed discrepancy/privacy risk",
+      "summary": "Screenshot and report output paths can bypass configured output directories.",
+      "source_ref": "core/config.py:99-101,134-142; core/helpers.py:13-35"
+    },
+    {
+      "id": "RTVS-TD-11",
+      "severity": "medium",
+      "classification": "risk",
+      "summary": "RTVSDB connection closure is not evident in lane role lookup.",
+      "source_ref": "core/rtvs_runner.py:115-124"
+    },
+    {
+      "id": "RTVS-TD-12",
+      "severity": "medium",
+      "classification": "unknown consumer status",
+      "summary": "Several configuration keys have no confirmed consumer and precedence varies.",
+      "source_ref": "core/config.py:89-104,127-131"
+    },
+    {
+      "id": "RTVS-TD-13",
+      "severity": "medium",
+      "classification": "documented discrepancy",
+      "summary": "README Python minimum differs from workflow runtime; dependencies are unpinned.",
+      "source_ref": "README.md:22; requirements.txt; .github/workflows/build-python-app.yml:17-35"
+    },
+    {
+      "id": "RTVS-TD-14",
+      "severity": "high",
+      "classification": "confirmed test intent/operational caution",
+      "summary": "Upload/support-ticket/export tests may mutate external app state and create sensitive artifacts.",
+      "source_ref": "pages/cozeva_file_upload_feature_page.py:243-908"
+    },
+    {
+      "id": "RTVS-TD-15",
+      "severity": "low",
+      "classification": "confirmed documentation drift",
+      "summary": "Project and report-template docs differ from active source/workflow.",
+      "source_ref": "README.md; WHYRTVS2.md; config/template/README.md; config/report_generator.py"
+    },
+    {
+      "id": "RTVS-TD-16",
+      "severity": "low",
+      "classification": "confirmed auditability limitation",
+      "summary": "Dynamic logical case IDs prevent exhaustive static case enumeration.",
+      "source_ref": "tests/test_export_dashboard_feature.py:84,99; tests/test_file_upload_feature.py:373-375"
+    },
+    {
+      "id": "RTVS-TD-17",
+      "severity": "low_to_medium",
+      "classification": "confirmed dependency/operational risk",
+      "summary": "HTML report charts load Chart.js from an external CDN.",
+      "source_ref": "config/template/report_template_combinedco.html:8-9"
+    }
+  ],
+  "file_inventory_by_directory": {
+    "core": [
+      "core/base_page.py",
+      "core/config.py",
+      "core/driver_factory.py",
+      "core/helpers.py",
+      "core/rtvs_runner.py",
+      "core/wait_helpers.py"
+    ],
+    "config": [
+      "config/config_assists.py",
+      "config/controller_gui.py",
+      "config/mfa_configuaration.py",
+      "config/report_generator.py",
+      "config/rtvsdb.py",
+      "config/assets/CombinedCo_RTVS2_logo.png",
+      "config/template/README.md",
+      "config/template/report_template_combinedco.html",
+      "config/template/css/dashboard.css",
+      "config/template/css/graphs.css",
+      "config/template/css/profile.css",
+      "config/template/css/sections.css",
+      "config/template/css/sidebar.css",
+      "config/template/css/snake.css",
+      "config/template/js/app.js",
+      "config/template/js/graphs.js",
+      "config/template/js/navigation.js",
+      "config/template/js/profile.js",
+      "config/template/js/sections.js",
+      "config/template/js/snake.js",
+      "config/template/js/utils.js",
+      "config/template/assets/icons/.gitkeep",
+      "config/template/assets/images/.gitkeep"
+    ],
+    "pages": [
+      "pages/cozeva_analytics_page.py",
+      "pages/cozeva_bridge_page.py",
+      "pages/cozeva_care_exchange_page.py",
+      "pages/cozeva_case_management_page.py",
+      "pages/cozeva_chart_review_page.py",
+      "pages/cozeva_config_tools_page.py",
+      "pages/cozeva_connect_page.py",
+      "pages/cozeva_export_dashboard_page.py",
+      "pages/cozeva_file_upload_feature_page.py",
+      "pages/cozeva_hcc_v28_page.py",
+      "pages/cozeva_hedis_hybrid_page.py",
+      "pages/cozeva_login_page.py",
+      "pages/cozeva_mfa_page.py",
+      "pages/cozeva_mspl_page.py",
+      "pages/cozeva_patient_dashboard_page.py",
+      "pages/cozeva_payment_tool_page.py",
+      "pages/cozeva_providers_page.py",
+      "pages/cozeva_query_automation_page.py",
+      "pages/cozeva_reason_for_login_page.py",
+      "pages/cozeva_registries_page.py",
+      "pages/cozeva_secure_messaging_page.py",
+      "pages/cozeva_support_tools_page.py",
+      "pages/cozeva_time_capsule_page.py",
+      "pages/cozeva_users_page.py",
+      "pages/wiki_homepage.py"
+    ],
+    "tests": [
+      "tests/test_analytics.py",
+      "tests/test_analytics_feature.py",
+      "tests/test_apptray_feature.py",
+      "tests/test_export_dashboard_feature.py",
+      "tests/test_file_upload_feature.py",
+      "tests/test_general_navigations.py",
+      "tests/test_global_search_feature.py",
+      "tests/test_hcc_v28_feature.py",
+      "tests/test_home_page.py",
+      "tests/test_patient_dashboard_feature.py",
+      "tests/test_registries_feature.py",
+      "tests/test_sidebar_feature.py"
+    ],
+    "assets": [
+      "assets/CombinedCo_RTVS2_logo.png",
+      "assets/CombinedCo_RTVS2_logo_cropped.png",
+      "assets/CombinedCo_RTVS2_logo_cropped_textless.png",
+      "assets/cozevatica.png",
+      "assets/customers1.json",
+      "assets/customers2026nov.json",
+      "assets/icon.png",
+      "assets/rtvs.ico",
+      "assets/test_packages.json",
+      "assets/fonts/Inter-OFL.txt",
+      "assets/fonts/Inter.ttf"
+    ],
+    "root_and_workflow": [
+      ".github/workflows/build-python-app.yml",
+      "AGENTS.md",
+      ".gitignore",
+      "conftest.py",
+      "future scope",
+      "pytest.ini",
+      "README.md",
+      "requirements-dev.txt",
+      "requirements.txt",
+      "rtvs2_app.py",
+      "rtvs_tests.py",
+      "run_debug.py",
+      "WHYRTVS2.md",
+      "patches/decouple_first_time_setup.patch"
+    ],
+    "restricted_or_opaque": [
+      ".misc/customer.json",
+      ".misc/CustomerDB.xlsx",
+      ".misc/test.py",
+      "reports/",
+      "screenshots/"
+    ]
+  },
+  "audit_limitations": [
+    "No pytest collection or test execution was performed.",
+    "No live Cozeva workflow, production account, packaged executable, or GitHub release was validated.",
+    "Customer JSON, .misc data, local SQLite records, screenshots, reports, browser profiles, credentials and MFA data were not inspected or copied.",
+    "Some unannotated page-object method return values and data-dependent test IDs remain unknown."
+  ]
+}

@@ -208,7 +208,7 @@ class BasePage:
             self,
             desc="",
             appear_timeout=1,
-            disappear_timeout=240,
+            disappear_timeout=100,
             strict=False
     ):
         t0 = time.perf_counter()
@@ -316,6 +316,7 @@ class BasePage:
             return True
         except TimeoutException:
             print(f"Tab with index {tab_index} not found within timeout.")
+            return False
 
     def switch_tab_and_close_current(self, tab_index=-1):
         # Close the current tab and switch to another tab by index
@@ -353,18 +354,17 @@ class HeaderNavBar(BasePage):
 
     SIDEBAR_ENTRIES = (By.XPATH, "//li[contains(@class, 'sidebar-menu-item')]/a")
 
-    SUPPORT_SIDEBAR_OPTIONS = ["Registries", "Reports", "Supplemental Data", "HCC Chart List",
-                               "AWV Chart List", "AWV Summary", "Exclusion List", "Pending List",
+    SUPPORT_SIDEBAR_OPTIONS = ["Registries", "Reports", "Supplemental Data", "Exclusion List", "Pending List",
                                "Batches", "Providers", "All Providers", "Imported Charts", "Hospital Activity",
                                "Contact Log", "Sticket Log", "Export Dashboard", "Shared Forms", "Payment Tool"]
 
     PRACTICE_SIDEBAR_OPTIONS = ["Home", "Patients", "Registries", "Reports", "Supplemental Data",
-                                "HCC Chart List","AWV Chart List", "AWV Summary", "Exclusion List", "Pending List",
+                                 "Exclusion List", "Pending List",
                                 "Batches", "Providers", "Appointments", "Imported Charts", "Hospital Activity",
                                 "Contact Log", "Sticket Log", "Export Dashboard", "Shared Forms", "Payment Tool"]
 
     PROVIDER_SIDEBAR_OPTIONS = ["Home", "Patients", "Registries", "Reports", "Supplemental Data",
-                                "HCC Chart List","AWV Chart List", "AWV Summary", "Exclusion List", "Pending List",
+                                 "Exclusion List", "Pending List",
                                 "Batches", "Add Patient", "Appointments", "Imported Charts", "Hospital Activity",
                                 "Contact Log", "Sticket Log", "Export Dashboard", "Shared Forms", "Payment Tool"]
 

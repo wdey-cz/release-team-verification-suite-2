@@ -257,8 +257,9 @@ class ConfigAssists:
             self.run_config.timestamp = timestamp
     def set_unique_id(self):
         if self.run_config:
-            import uuid
-            self.run_config.unique_id = str(uuid.uuid1())
+            import secrets
+            # 8 hex characters; run IDs also carry the start timestamp, so collisions are not a concern.
+            self.run_config.unique_id = secrets.token_hex(4)
     def set_prefix(self, prefix: str):
         if self.run_config:
             self.run_config.prefix = prefix
