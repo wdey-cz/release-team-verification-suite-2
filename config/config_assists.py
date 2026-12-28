@@ -328,7 +328,8 @@ class ConfigAssists:
     #         return inactive_profile
     #     return None
 
-    def fetch_first_inactive_profile(self, browser_name: str = "chrome", run_id: str | None = None):
+    def fetch_first_inactive_profile(self, browser_name: str = "chrome", run_id: str | None = None, exclude=()):
+        """Claim a free Chrome profile (stale claims from dead runs are released first)."""
         if browser_name.lower() != "chrome":
             return None
 
@@ -338,6 +339,7 @@ class ConfigAssists:
         return self.db.claim_first_inactive_chrome_profile(
             claimed_by=claimed_by,
             owner_username=owner_username,
+            exclude=exclude,
         )
 
     # Customer table interactors
