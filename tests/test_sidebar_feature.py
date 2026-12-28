@@ -3,11 +3,66 @@ from random import choice
 
 import pytest
 import traceback
+from selenium.common.exceptions import TimeoutException
+from selenium.webdriver.support.wait import WebDriverWait
 
 from pages.cozeva_registries_page import CozevaRegistriesPage
 from core.base_page import HeaderNavBar
+from pages.cozeva_add_patient_page import CozevaAddPatientPage
 from pages.cozeva_payment_tool_page import CozevaPaymentToolPage
 from pages.cozeva_providers_page import CozevaProvidersPage
+
+
+def _validate_export_dashboard(
+    header_nav: HeaderNavBar, config_assists, test_case_id: str, start_url: str
+) -> bool:
+    """Validate the dashboard in its new tab and return to the original sidebar."""
+    driver = header_nav.driver
+    sidebar_handle = driver.current_window_handle
+    existing_handles = set(driver.window_handles)
+    data_table_info = None
+
+    try:
+        header_nav.click_sidebar_entry("Export Dashboard")
+        start_time = time.perf_counter()
+        try:
+            new_handles = WebDriverWait(driver, 20).until(
+                lambda d: set(d.window_handles) - existing_handles
+            )
+        except TimeoutException:
+            comment = "Export Dashboard did not open a new tab within 20 seconds."
+        else:
+            if len(new_handles) == 1:
+                driver.switch_to.window(new_handles.pop())
+                header_nav.ajax_preloader_wait("After Entry Click Sidebar: Export Dashboard")
+                data_table_info = header_nav.fetch_datatable_info()
+                comment = (
+                    f"Data table info found: {data_table_info}" if data_table_info
+                    else "Data table info not found on Export Dashboard."
+                )
+            else:
+                comment = f"Expected one Export Dashboard tab, but {len(new_handles)} new tabs opened."
+
+        config_assists.add_log_test_case(
+            message="Click on sidebar entry: Export Dashboard and verify page load",
+            test_case_id=test_case_id,
+            status="PASSED" if data_table_info else "FAILED",
+            driver=driver,
+            time_taken_ms=f"{time.perf_counter() - start_time:.2f}",
+            comment=comment,
+        )
+    finally:
+        try:
+            for handle in set(driver.window_handles) - existing_handles:
+                driver.switch_to.window(handle)
+                driver.close()
+        finally:
+            driver.switch_to.window(sidebar_handle)
+
+    print("Navigating back to start URL...")
+    driver.get(start_url)
+    header_nav.ajax_preloader_wait(desc="Back to start")
+    return bool(data_table_info)
 
 
 @pytest.mark.CozevaComboPack1
@@ -36,8 +91,10 @@ class TestSidebar:
             failed_cases = 0
             rc.base_landing_url = driver.current_url
 
-            # Load the header nav page for sidebar navigation functions
+            # Initialize page objects for the sidebar checks.
             header_nav = HeaderNavBar(driver)
+            registries_page = CozevaRegistriesPage(driver)
+            add_patient_page = CozevaAddPatientPage(driver)
 
 
             config_assists.add_log_update(
@@ -89,6 +146,11 @@ class TestSidebar:
                 config_assists.add_log_heartbeat("Sidebar entry to be tested: " + entry,
                                                  driver=driver)
                 print(f"Clicking on sidebar entry: {entry}")
+                if entry == "Export Dashboard":
+                    if not _validate_export_dashboard(header_nav, config_assists, "F_01_02", start_url):
+                        failed_cases += 1
+                    continue
+
                 header_nav.click_sidebar_entry(entry)
 
                 # time Calculation for page load after click
@@ -100,36 +162,34 @@ class TestSidebar:
 
                 current_url = header_nav.get_page_report()["CURRENT_URL"]
 
-                # These Sidebar pages all have datatables
+                # Home and Add Patient have their own readiness checks.
                 if entry not in ["Registries","Reports", "Payment Tool"]:
-                    if entry == "Export Dashboard":
-                        header_nav.switch_tab(1)
+                    if entry == "Home":
+                        page_loaded = registries_page.is_registries_page_fully_opened()
+                        comment = "Home registry page loaded." if page_loaded else "Home registry page did not load."
+                    elif entry == "Add Patient":
+                        page_loaded = add_patient_page.is_add_patient_form_visible()
+                        comment = "Add Patient form is visible." if page_loaded else "Add Patient form did not become visible."
+                    else:
+                        data_table_info = header_nav.fetch_datatable_info()
+                        page_loaded = bool(data_table_info)
+                        comment = (
+                            f"Data table info found: {data_table_info}" if page_loaded
+                            else "Data table info not found after clicking sidebar entry: " + entry
+                        )
 
-                    data_table_info = header_nav.fetch_datatable_info()
                     time_taken = f"{time.perf_counter() - start_time:.2f}"
-
-
-                    # Add datatableinfo check
-                    if data_table_info:
-                        print(f"Successfully navigated to new page after clicking sidebar entry: {entry}")
-                        config_assists.add_log_test_case(message="Click on sidebar entry: " + entry + " and verify page load",
-                                                         test_case_id="F_01_02",
-                                                         status='PASSED',
-                                                         driver=driver,
-                                                         time_taken_ms=time_taken,
-                                                         comment="Data table info found: " + str(data_table_info))
-
+                    if page_loaded:
+                        print(f"Successfully verified sidebar entry: {entry}")
                     else:
                         failed_cases += 1
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_02",
-                            status='FAILED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info not found after clicking sidebar entry: " + entry)
-                    if entry == "Export Dashboard":
-                        header_nav.switch_tab_and_close_current(0)
+                    config_assists.add_log_test_case(
+                        message="Click on sidebar entry: " + entry + " and verify page load",
+                        test_case_id="F_01_02",
+                        status="PASSED" if page_loaded else "FAILED",
+                        driver=driver,
+                        time_taken_ms=time_taken,
+                        comment=comment)
 
                 elif entry == "Payment Tool":
                     # For Payment Tool, we can check for the presence of a unique element on the Payment
@@ -215,8 +275,10 @@ class TestSidebar:
             # We go back to the Base_landing url after the test function is complete/errored
             rc.base_landing_url = driver.current_url
 
-            # Load the header nav page for sidebar navigation functions
+            # Initialize page objects for the sidebar checks.
             header_nav = HeaderNavBar(driver)
+            registries_page = CozevaRegistriesPage(driver)
+            add_patient_page = CozevaAddPatientPage(driver)
 
             # First, We need to navigate to a random practice sidebar if the user role is not Office Admin Practice Delegate. Starting page is landing registries
             if user_role != "Office Admin Practice Delegate":
@@ -307,6 +369,11 @@ class TestSidebar:
                 config_assists.add_log_heartbeat("Sidebar entry to be tested: " + entry,
                                                  driver=driver)
                 print(f"Clicking on sidebar entry: {entry}")
+                if entry == "Export Dashboard":
+                    if not _validate_export_dashboard(header_nav, config_assists, "F_01_04", start_url):
+                        failed_cases += 1
+                    continue
+
                 header_nav.click_sidebar_entry(entry)
 
                 # time Calculation for page load after click
@@ -318,35 +385,34 @@ class TestSidebar:
 
                 current_url = header_nav.get_page_report()["CURRENT_URL"]
 
-                # These Sidebar pages all have datatables
+                # Home and Add Patient have their own readiness checks.
                 if entry not in ["Registries", "Reports", "Payment Tool"]:
-                    if entry == "Export Dashboard":
-                        header_nav.switch_tab(1)
-                    data_table_info = header_nav.fetch_datatable_info()
+                    if entry == "Home":
+                        page_loaded = registries_page.is_registries_page_fully_opened()
+                        comment = "Home registry page loaded." if page_loaded else "Home registry page did not load."
+                    elif entry == "Add Patient":
+                        page_loaded = add_patient_page.is_add_patient_form_visible()
+                        comment = "Add Patient form is visible." if page_loaded else "Add Patient form did not become visible."
+                    else:
+                        data_table_info = header_nav.fetch_datatable_info()
+                        page_loaded = bool(data_table_info)
+                        comment = (
+                            f"Data table info found: {data_table_info}" if page_loaded
+                            else "Data table info not found after clicking sidebar entry: " + entry
+                        )
+
                     time_taken = f"{time.perf_counter() - start_time:.2f}"
-
-                    # Add datatableinfo check
-                    if data_table_info:
-                        print(f"Successfully navigated to new page after clicking sidebar entry: {entry}")
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_04",
-                            status='PASSED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info found: " + str(data_table_info))
-
+                    if page_loaded:
+                        print(f"Successfully verified sidebar entry: {entry}")
                     else:
                         failed_cases += 1
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_04",
-                            status='FAILED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info not found after clicking sidebar entry: " + entry)
-                    if entry == "Export Dashboard":
-                        header_nav.switch_tab_and_close_current(0)
+                    config_assists.add_log_test_case(
+                        message="Click on sidebar entry: " + entry + " and verify page load",
+                        test_case_id="F_01_04",
+                        status="PASSED" if page_loaded else "FAILED",
+                        driver=driver,
+                        time_taken_ms=time_taken,
+                        comment=comment)
 
                 elif entry == "Payment Tool":
                     # For Payment Tool, we can check for the presence of a unique element on the Payment
@@ -429,8 +495,10 @@ class TestSidebar:
             # We go back to the pre-test url after the test function is complete/errored
             rc.base_landing_url = driver.current_url
 
-            # Load the header nav page for sidebar navigation functions
+            # Initialize page objects for the sidebar checks.
             header_nav = HeaderNavBar(driver)
+            registries_page = CozevaRegistriesPage(driver)
+            add_patient_page = CozevaAddPatientPage(driver)
 
             '''
             First, We need to navigate to a random Provider sidebar. 
@@ -527,6 +595,11 @@ class TestSidebar:
                 config_assists.add_log_heartbeat("Sidebar entry to be tested: " + entry,
                                                  driver=driver)
                 print(f"Clicking on sidebar entry: {entry}")
+                if entry == "Export Dashboard":
+                    if not _validate_export_dashboard(header_nav, config_assists, "F_01_06", start_url):
+                        failed_cases += 1
+                    continue
+
                 header_nav.click_sidebar_entry(entry)
 
                 # time Calculation for page load after click
@@ -538,35 +611,34 @@ class TestSidebar:
 
                 current_url = header_nav.get_page_report()["CURRENT_URL"]
 
-                # These Sidebar pages all have datatables
-                if entry not in ["Registries", "Reports", "Payment Tool", "Home"]:
-                    if entry == "Export Dashboard":
-                        header_nav.switch_tab(1)
-                    data_table_info = header_nav.fetch_datatable_info()
+                # Home and Add Patient have their own readiness checks.
+                if entry not in ["Registries", "Reports", "Payment Tool"]:
+                    if entry == "Home":
+                        page_loaded = registries_page.is_registries_page_fully_opened()
+                        comment = "Home registry page loaded." if page_loaded else "Home registry page did not load."
+                    elif entry == "Add Patient":
+                        page_loaded = add_patient_page.is_add_patient_form_visible()
+                        comment = "Add Patient form is visible." if page_loaded else "Add Patient form did not become visible."
+                    else:
+                        data_table_info = header_nav.fetch_datatable_info()
+                        page_loaded = bool(data_table_info)
+                        comment = (
+                            f"Data table info found: {data_table_info}" if page_loaded
+                            else "Data table info not found after clicking sidebar entry: " + entry
+                        )
+
                     time_taken = f"{time.perf_counter() - start_time:.2f}"
-
-                    # Add datatableinfo check
-                    if data_table_info:
-                        print(f"Successfully navigated to new page after clicking sidebar entry: {entry}")
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_06",
-                            status='PASSED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info found: " + str(data_table_info))
-
+                    if page_loaded:
+                        print(f"Successfully verified sidebar entry: {entry}")
                     else:
                         failed_cases += 1
-                        config_assists.add_log_test_case(
-                            message="Click on sidebar entry: " + entry + " and verify page load",
-                            test_case_id="F_01_06",
-                            status='FAILED',
-                            driver=driver,
-                            time_taken_ms=time_taken,
-                            comment="Data table info not found after clicking sidebar entry: " + entry)
-                    if entry == "Export Dashboard":
-                        header_nav.switch_tab_and_close_current(0)
+                    config_assists.add_log_test_case(
+                        message="Click on sidebar entry: " + entry + " and verify page load",
+                        test_case_id="F_01_06",
+                        status="PASSED" if page_loaded else "FAILED",
+                        driver=driver,
+                        time_taken_ms=time_taken,
+                        comment=comment)
 
                 elif entry == "Payment Tool":
                     # For Payment Tool, we can check for the presence of a unique element on the Payment

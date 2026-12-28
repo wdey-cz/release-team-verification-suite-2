@@ -61,6 +61,83 @@ class CozevaPatientDashboardPage(BasePage):
     QUALITY_PENCIL_ICON = (By.XPATH, ".//a[@data-tooltip='Add Supplemental Data']")
     QUALITY_MARK_AS_PENDING = (By.XPATH, ".//div[@data-tooltip='Mark as Pending']")
 
+    # Multievent measures table locators
+    MULTIEVENT_MEASURES = (By.XPATH, "//div[@id='table_7']")
+    MULTIEVENT_ROW = (By.XPATH, ".//div[contains(@class, 'row-group row')]")
+    MULTIEVENT_RED_DOT = (By.XPATH, ".//div[contains(@class, 'non_compliant red_dot')]")
+    MULTIEVENT_DESCRIPTION = (By.XPATH, ".//span[@class='faq_field']")
+    MULTIEVENT_COMPLIANCE_EVENTS = (By.XPATH, ".//span[contains(text(), 'Compliance events')]")
+    MULTIEVENT_PENCIL_ICON = (By.XPATH, ".//div[contains(@class, 'pencil_icon right right_hcc_pencil')]")
+
+    # DME table locators
+    DME_TABLE_CONTENTS = (By.XPATH, "//table[@id='dmepos-table_old']//tbody[@id='dmepos-table-body']//tr")
+
+    # Immunization table locators
+    IMMUNIZATION_TABLE_BODY = (By.ID, "immunization_table-body")
+    IMMUNIZATION_TABLE_CONTENTS = (By.CSS_SELECTOR, "#immunization_table-body tr")
+
+    # Labs table locators
+    LABS_TABLE_BODY = (By.ID, "patient-lab-table")
+
+    LABS_TABLE_CONTENTS = (
+        By.CSS_SELECTOR,
+        "#patient-lab-table > ul.collapsible > li "
+        "> div.lab_category_body > div.col > ul.collapsible > li"
+    )
+
+    # Medication table locators
+    MEDICATION_TABLE_BODY = (By.ID, "medication_info")
+    MEDICATION_TABLE_CONTENTS = (By.CSS_SELECTOR, "#medication_info > tr")
+
+    # Problem List table locators
+    PROBLEM_LIST_TABLE_BODY = (By.ID, "patient_problem_info")
+    PROBLEM_LIST_TABLE_CONTENTS = (
+        By.CSS_SELECTOR,
+        "#patient_problem_list_table_old > tbody > tr[id^='problem_row_']"
+    )
+
+    # Procedures table locators
+    PROCEDURES_TABLE_BODY = (
+        By.CSS_SELECTOR,
+        "#patient-procedure-table_old > tbody"
+    )
+    PROCEDURES_TABLE_CONTENTS = (
+        By.CSS_SELECTOR,
+        "#patient-procedure-table_old > tbody > tr[obs_id]"
+    )
+
+    # Vitals table locators
+    VITALS_TABLE_BODY = (By.ID, "vitals_info")
+    VITALS_TABLE_CONTENTS = (By.CSS_SELECTOR, "#vitals_info > tr[obs_id]")
+
+    # Table Data Qualifiers
+
+    DATA_PRESENT = "DATA_PRESENT"
+    TABLE_RENDERED = "TABLE_RENDERED"
+    NO_TABLE_VISIBLE = "NO_TABLE_VISIBLE"
+
+    # Table harness locators
+    DME_TABLE = (By.ID, "dmepos-table_old")
+
+    IMMUNIZATION_TABLE = (
+        By.XPATH,
+        "//tbody[@id='immunization_table-body']/ancestor::table[1]"
+    )
+
+    LABS_TABLE = (By.ID, "patient-lab-table")
+
+    MEDICATION_TABLE = (By.ID, "patient-medication-table")
+
+    PROBLEM_LIST_TABLE = (By.ID, "patient_problem_list_table_old")
+
+    PROCEDURES_TABLE = (By.ID, "patient-procedure-table_old")
+
+    VITALS_TABLE = (By.ID, "patient-vital-table")
+
+
+
+
+
 
 
 
@@ -325,6 +402,36 @@ class CozevaPatientDashboardPage(BasePage):
             traceback.print_exc()
             return []
 
+    def fetch_multievent_measures(self):
+        """
+        Fetch the multievent measures from the dashboard.
+        We will return a list of dictionaries with the measure description, gap status (red dot or no dot), compliance events present, pencil icon present.
+        use find_elements and find element for anything that needs root element. Get text and click dont support root.
+        """
+        try:
+            measures = []
+            multievent_table = self.find_element(self.MULTIEVENT_MEASURES)
+            multievent_rows = self.find_elements(self.MULTIEVENT_ROW, root=multievent_table)
+            for row in multievent_rows:
+                measure_info = {}
+                measure_info['description'] = self.find_element(self.MULTIEVENT_DESCRIPTION, root=row).text.strip()
+                print("Fetching multievent measure:", measure_info['description'])
+                if self.is_element_visible(self.MULTIEVENT_RED_DOT, root=row, timeout=2):
+                    measure_info['gap_status'] = 'red_dot'
+                else:
+                    measure_info['gap_status'] = 'no_dot'
+                measure_info['compliance_events_present'] = self.is_element_visible(self.MULTIEVENT_COMPLIANCE_EVENTS, root=row, timeout=1)
+                print(f"Compliance events present: {measure_info['compliance_events_present']} for measure: {measure_info['description']}")
+                measure_info['pencil_icon_present'] = self.is_element_visible(self.MULTIEVENT_PENCIL_ICON, root=row, timeout=1)
+                print(f"Pencil icon present: {measure_info['pencil_icon_present']} for measure: {measure_info['description']}")
+                measures.append(measure_info)
+            print("Multievent measures fetched successfully:", measures)
+            return measures
+        except Exception as e:
+            print(f"Error fetching Multievent measures: {str(e)}")
+            traceback.print_exc()
+            return []
+
     def fetch_history_dropdown_names(self):
         """
         Fetch the names of the dropdown options under history from the patient header dropdown. the PATIENT_HISTORY_DROPDOWN only shows options when its hovered over.
@@ -414,6 +521,82 @@ class CozevaPatientDashboardPage(BasePage):
             traceback.print_exc()
             return []
 
+    def check_table_status(self, table_locator, rows_locator,
+                           table_name, timeout=10):
+        """
+        Check the rendering and data availability status of a table.
+
+        Returns:
+            DATA_PRESENT: Table is visible and contains data.
+            TABLE_RENDERED: Table is visible but contains no data.
+            NO_TABLE_VISIBLE: Table is missing or not visible.
+        """
+
+        try:
+            WebDriverWait(self.driver, timeout).until(
+                EC.visibility_of_element_located(table_locator)
+            )
+        except TimeoutException:
+            print(f"[NO_TABLE_VISIBLE] {table_name} table is not visible.")
+            return self.NO_TABLE_VISIBLE
+
+        rows = self.driver.find_elements(*rows_locator)
+
+        if rows:
+            print(f"[DATA_PRESENT] {table_name} table has {len(rows)} data rows.")
+            return self.DATA_PRESENT
+
+        print(f"[TABLE_RENDERED] {table_name} table rendered with no data.")
+        return self.TABLE_RENDERED
+
+    def DME_table_has_data(self):
+        return self.check_table_status(
+            self.DME_TABLE,
+            self.DME_TABLE_CONTENTS,
+            "DME"
+        )
+
+    def immunization_table_has_data(self):
+        return self.check_table_status(
+            self.IMMUNIZATION_TABLE,
+            self.IMMUNIZATION_TABLE_CONTENTS,
+            "Immunization"
+        )
+
+    def labs_table_has_data(self):
+        return self.check_table_status(
+            self.LABS_TABLE,
+            self.LABS_TABLE_CONTENTS,
+            "Labs"
+        )
+
+    def medication_table_has_data(self):
+        return self.check_table_status(
+            self.MEDICATION_TABLE,
+            self.MEDICATION_TABLE_CONTENTS,
+            "Medication"
+        )
+
+    def problem_list_table_has_data(self):
+        return self.check_table_status(
+            self.PROBLEM_LIST_TABLE,
+            self.PROBLEM_LIST_TABLE_CONTENTS,
+            "Problem List"
+        )
+
+    def procedures_table_has_data(self):
+        return self.check_table_status(
+            self.PROCEDURES_TABLE,
+            self.PROCEDURES_TABLE_CONTENTS,
+            "Procedures"
+        )
+
+    def vitals_table_has_data(self):
+        return self.check_table_status(
+            self.VITALS_TABLE,
+            self.VITALS_TABLE_CONTENTS,
+            "Vitals"
+        )
 
 
 

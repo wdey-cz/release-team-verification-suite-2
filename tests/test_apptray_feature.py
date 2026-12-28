@@ -39,6 +39,7 @@ class TestGeneralNavigations:
             driver = logged_in_driver
             profile = getattr(driver, "_rtvs_profile", None)
             rc = config_assists.get_run_configuration()
+            rc.tab_switched = False
             user_role = rc.user_role
             rc.base_landing_url = driver.current_url
             failed_cases = 0
@@ -93,7 +94,7 @@ class TestGeneralNavigations:
             config_assists.add_log_update("Testing apptray option: Analytics", driver=driver)
             href_available = header_nav.click_apptray_analytics()
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Analytics")
 
                 analytics_page = AnalyticsLandingPage(driver)
@@ -129,8 +130,8 @@ class TestGeneralNavigations:
             config_assists.add_log_heartbeat(
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver, )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
 
@@ -139,7 +140,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_bridge()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Bridge")
 
                 bridge_page = CozevaBridgePage(driver)
@@ -176,8 +177,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -187,7 +188,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_care_exchange()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Care Exchange")
 
                 care_exchange_page = CozevaCareExchangePage(driver)
@@ -224,8 +225,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -235,7 +236,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_case_management()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Case Management")
 
                 case_management_page = CozevaCaseManagementPage(driver)
@@ -272,8 +273,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -283,7 +284,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_chart_review()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Chart Review")
 
                 chart_review_page = CozevaChartReviewPage(driver)
@@ -320,8 +321,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -331,7 +332,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_config_tools()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Config Tools")
 
                 config_tools_page = CozevaConfigToolsPage(driver)
@@ -368,8 +369,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -379,7 +380,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_cozeva_connect()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Cozeva Connect")
 
                 cozeva_connect_page = CozevaConnectPage(driver)
@@ -416,8 +417,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigates to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -427,7 +428,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_hedis_hybrid()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: HEDIS Hybrid")
 
                 hedis_hydrid_page = CozevaHedisHybridPage(driver)
@@ -464,8 +465,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -475,7 +476,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_query_automation()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Query Automation")
 
                 query_automation_page = CozevaQueryAutomationPage(driver)
@@ -512,8 +513,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -529,7 +530,7 @@ class TestGeneralNavigations:
 
             if href_available:
                 if tab_count > 1:
-                    header_nav.switch_tab(1)
+                    rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Registries")
 
                 registries_page = CozevaRegistriesPage(driver)
@@ -566,9 +567,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                if tab_count > 1:
-                    header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -578,7 +578,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_secure_messaging()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Secure Messaging")
 
                 secure_messaging_page = CozevaSecureMessagingPage(driver)
@@ -615,8 +615,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -626,7 +626,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_support_tools()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Support Tools")
 
                 support_tools_page = CozevaSupportToolsPage(driver)
@@ -663,8 +663,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
@@ -674,7 +674,7 @@ class TestGeneralNavigations:
             href_available = header_nav.click_apptray_time_capsule()
 
             if href_available:
-                header_nav.switch_tab(1)
+                rc.tab_switched = header_nav.switch_tab(1)
                 header_nav.ajax_preloader_wait("Clicking apptray option: Time Capsule")
 
                 time_capsule_page = CozevaTimeCapsulePage(driver)
@@ -711,8 +711,8 @@ class TestGeneralNavigations:
                 "finished test case F_10_02: Verify the apptray options are clickable and navigate to the correct pages.",
                 driver=driver,
             )
-            if href_available:
-                header_nav.switch_tab_and_close_current(0)
+            if rc.tab_switched:
+                rc.tab_switched = header_nav.switch_tab_and_close_current(0)
 
             header_nav.navigate_to_url(rc.test_page_url)
             header_nav.ajax_preloader_wait("Reloading the page to reset for next test option")
