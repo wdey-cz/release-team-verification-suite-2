@@ -290,12 +290,12 @@ class ConfigAssists:
         if browser_name.lower() == 'chrome':
             self.db.display_chrome_profiles()
 
-    def update_profile_mfa_time(self, profile_name, browser_name='chrome'):
-        # Update the MFA time for a given profile
+    def update_profile_mfa_time(self, profile_name, browser_name='chrome', env=None):
+        # Update the MFA time for a given profile on `env` (PROD, CERT, ...; default: the run's env)
         date_time_now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if browser_name.lower() == 'chrome':
-            print(f"Updating MFA time for profile {profile_name} to current time of {date_time_now}.")
-            self.db.edit_chrome_profile_table(change_type='UPDATE_MFA_TIME', profile_name=profile_name)
+            print(f"Updating {Config.mfa_env(env)} MFA time for profile {profile_name} to current time of {date_time_now}.")
+            self.db.edit_chrome_profile_table(change_type='UPDATE_MFA_TIME', profile_name=profile_name, env=env)
 
     def set_profile_active(self, profile_name, browser_name='chrome'):
         # Set a given profile as active
@@ -328,7 +328,8 @@ class ConfigAssists:
     #     return None
 
     def fetch_first_inactive_profile(self, browser_name: str = "chrome", run_id: str | None = None, exclude=()):
-        """Claim a free Chrome profile (stale claims from dead runs are released first)."""
+        """Claim a free Chrome profile, preferring one with valid MFA for the run's env (TEST_ENV).
+        Stale claims from dead runs are released first."""
         if browser_name.lower() != "chrome":
             return None
 
@@ -339,6 +340,7 @@ class ConfigAssists:
             claimed_by=claimed_by,
             owner_username=owner_username,
             exclude=exclude,
+            env=Config.mfa_env(),
         )
 
     # Customer table interactors

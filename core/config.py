@@ -120,6 +120,12 @@ class Config:
         return cls.ENV_BASE_URLS.get(env, cls.BASE_URL)
 
     @classmethod
+    def mfa_env(cls, env=None):
+        """Environment key MFA is recorded under. Unknown envs (e.g. NOENV) log in at www, so they count as PROD."""
+        env = (env or cls.TEST_ENV or "").strip().upper()
+        return env if env in cls.ENV_BASE_URLS else "PROD"
+
+    @classmethod
     def get_browser(cls):
         return cls.BROWSER
 

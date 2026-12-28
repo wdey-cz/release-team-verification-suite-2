@@ -683,7 +683,7 @@ class CozevaExportDashboardPage(BasePage):
         mfa_page = CozevaMFAPage(self.driver)
         if mfa_page.is_mfa_page_opened():
             mfa_page.wait_for_user_mfa_and_navigation(timeout=180)
-            config_assists.update_profile_mfa_time(rc.browser_profile)
+            config_assists.update_profile_mfa_time(rc.browser_profile, env=rc.env)
 
         reason_page = CozevaReasonForLoginPage(self.driver)
         if reason_page.is_reason_page_opened():
