@@ -1,9 +1,63 @@
 import sqlite3
 import json
 import os
+import re
+import sys
 import time
 from pathlib import Path
 from core.config import Config
+
+
+def _pid_alive(pid: int) -> bool:
+    """
+    True if a process with this pid is running on this machine.
+    Windows: OpenProcess + GetExitCodeProcess (never os.kill: signal 0 there TERMINATES the process).
+    """
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        ERROR_ACCESS_DENIED = 5
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            # Access denied means it exists but belongs to someone else: treat as alive
+            return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+        try:
+            code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return True  # Can't tell: don't steal the profile
+            return code.value == STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _mfa_status_for(last_mfa_time: str | None) -> int:
+    """Profile status from MFA age, same thresholds as CALCULATE_MFA_STATUS: 0 valid, -1 expiring, -2 expired."""
+    if not last_mfa_time:
+        return -2
+    try:
+        last = time.mktime(time.strptime(last_mfa_time, "%Y-%m-%d %H:%M:%S"))
+    except ValueError:
+        return -2
+    days = (time.time() - last) / (60 * 60 * 24)
+    if days >= 30:
+        return -2
+    if days >= 28:
+        return -1
+    return 0
 
 '''
 This module is collection of all DB based informaton required for the functioning of RTVS.
@@ -600,6 +654,8 @@ class RTVSDB:
 
             with self.connection:
                 cursor = self.connection.cursor()
+                # Free profiles still marked "In use" by runs that are no longer running
+                self._release_stale_claims(cursor)
                 cursor.execute("""
                     SELECT profile_name, last_mfa_time, is_active FROM chrome_profiles;
                 """)
@@ -618,6 +674,10 @@ class RTVSDB:
                             WHERE profile_name = ?;
                         """, (int(days_delta), profile_name))
 
+                    # Never overwrite a profile that is in use (is_active=1): expired profiles are
+                    # claimable, so relabelling a running one would let a second run grab it.
+                    if is_active == 1:
+                        continue
                     if days_delta >= 28 and days_delta < 30:
                         cursor.execute("""
                             UPDATE chrome_profiles
@@ -648,82 +708,103 @@ class RTVSDB:
         """)
         return cursor.fetchall()
 
-    def claim_first_inactive_chrome_profile(self, claimed_by: str, owner_username: str | None = None) -> str | None:
+    _PID_RE = re.compile(r"pid=(\d+)")
+
+    def _release_stale_claims(self, cursor) -> list[str]:
+        """
+        Free profiles marked in use (is_active=1) by a process that is no longer running,
+        e.g. a run that was killed or crashed before its teardown released the profile.
+        Rows without a pid (set active by hand in the Controller) are left alone.
+        Runs on the given cursor; the caller owns the transaction. Returns released names.
+        """
+        cursor.execute(
+            "SELECT profile_name, currently_running, last_mfa_time FROM chrome_profiles WHERE is_active = 1;"
+        )
+        released = []
+        for profile_name, running, last_mfa_time in cursor.fetchall():
+            m = self._PID_RE.search(str(running or ""))
+            if not m:
+                continue
+            pid = int(m.group(1))
+            if pid == os.getpid() or _pid_alive(pid):
+                continue
+            cursor.execute(
+                """
+                UPDATE chrome_profiles
+                SET is_active = ?, currently_running = ?
+                WHERE profile_name = ? AND is_active = 1;
+                """,
+                (_mfa_status_for(last_mfa_time), f"Released stale claim (pid {pid} gone)", profile_name),
+            )
+            released.append(profile_name)
+            print(f"[RTVS] Released stale Chrome profile claim: {profile_name} (pid {pid} not running)")
+        return released
+
+    def release_stale_chrome_profile_claims(self) -> list[str]:
+        """Public wrapper: free profiles held by runs that are no longer running."""
+        with self.connection:
+            return self._release_stale_claims(self.connection.cursor())
+
+    def claim_first_inactive_chrome_profile(
+        self,
+        claimed_by: str,
+        owner_username: str | None = None,
+        exclude: tuple[str, ...] | list[str] = (),
+    ) -> str | None:
         """
         Atomically:
           - lock for write (BEGIN IMMEDIATE)
-          - pick 1 inactive profile
+          - release stale claims left by dead processes
+          - pick 1 free profile, preferring valid MFA (0), then expiring (-1), then expired (-2).
+            Taking an expired profile means MFA is asked once and then remembered in that
+            profile, instead of a temporary profile asking on every run.
           - set it active + stamp currently_running
-          - return profile_name
+          - return profile_name (None if every profile is in use)
         Safe under many threads/processes.
         """
-        cur = self.connection.cursor()
+        exclude = [e for e in (exclude or []) if e]
+        excl_sql = ""
+        if exclude:
+            excl_sql = " AND profile_name NOT IN (" + ",".join("?" for _ in exclude) + ")"
+        pick_sql = (
+            "SELECT id, profile_name FROM chrome_profiles"
+            " WHERE is_active IN (0, -1, -2)"
+            " AND (? IS NULL OR owner_username = ?)"
+            + excl_sql
+            + " ORDER BY CASE is_active WHEN 0 THEN 0 WHEN -1 THEN 1 ELSE 2 END, id ASC"
+            " LIMIT 1"
+        )
+        pick_params = (owner_username, owner_username, *exclude)
 
+        cur = self.connection.cursor()
         try:
             # Grab the write lock early so two workers can't claim at once
             cur.execute("BEGIN IMMEDIATE;")
+            self._release_stale_claims(cur)
 
-            # Prefer single-statement claim if SQLite supports RETURNING (SQLite >= 3.35)
-            try:
-                cur.execute(
-                    """
-                    UPDATE chrome_profiles
-                    SET is_active = 1,
-                        currently_running = ?
-                    WHERE id = (
-                        SELECT id
-                        FROM chrome_profiles
-                        WHERE is_active = 0
-                          AND (? IS NULL OR owner_username = ?)
-                        ORDER BY id ASC
-                        LIMIT 1
-                    )
-                    RETURNING profile_name;
-                    """,
-                    (claimed_by, owner_username, owner_username),
-                )
-                row = cur.fetchone()
+            cur.execute(pick_sql + ";", pick_params)
+            row = cur.fetchone()
+            if not row:
                 self.connection.commit()
-                return row[0] if row else None
+                return None
 
-            except sqlite3.OperationalError:
-                # Fallback for older SQLite without RETURNING:
-                cur.execute(
-                    """
-                    SELECT id, profile_name
-                    FROM chrome_profiles
-                    WHERE is_active = 0
-                      AND (? IS NULL OR owner_username = ?)
-                    ORDER BY id ASC
-                    LIMIT 1;
-                    """
-                    ,
-                    (owner_username, owner_username),
-                )
-                row = cur.fetchone()
-                if not row:
-                    self.connection.commit()
-                    return None
+            profile_id, profile_name = row
+            cur.execute(
+                """
+                UPDATE chrome_profiles
+                SET is_active = 1,
+                    currently_running = ?
+                WHERE id = ? AND is_active IN (0, -1, -2);
+                """,
+                (claimed_by, profile_id),
+            )
+            # With BEGIN IMMEDIATE nobody else can have taken it; guard anyway
+            if cur.rowcount != 1:
+                self.connection.rollback()
+                return None
 
-                profile_id, profile_name = row
-
-                cur.execute(
-                    """
-                    UPDATE chrome_profiles
-                    SET is_active = 1,
-                        currently_running = ?
-                    WHERE id = ? AND is_active = 0;
-                    """,
-                    (claimed_by, profile_id),
-                )
-
-                # If rowcount is 0, someone else got it (should be rare with BEGIN IMMEDIATE)
-                if cur.rowcount != 1:
-                    self.connection.rollback()
-                    return None
-
-                self.connection.commit()
-                return profile_name
+            self.connection.commit()
+            return profile_name
 
         except Exception:
             self.connection.rollback()

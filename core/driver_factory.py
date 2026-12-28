@@ -20,7 +20,7 @@ class WebDriverFactory:
     """Factory class for creating WebDriver instances."""
     
     @staticmethod
-    def get_driver(browser_name="chrome", headless=False, use_chrome_profile=False, download_directory=None, lane_id=None, selected_chrome_profile=None, **kwargs):
+    def get_driver(browser_name="chrome", headless=False, use_chrome_profile=False, download_directory=None, lane_id=None, selected_chrome_profile=None, run_id=None, **kwargs):
         """
         Create and return a WebDriver instance.
         
@@ -31,6 +31,7 @@ class WebDriverFactory:
             download_directory : Custom download directory for the browser
             lane_id: Identifier for the lane (used for download directory)
             selected_chrome_profile: Specific Chrome profile to use (if any)
+            run_id: Run that claims the profile (shown in the profile's "currently running")
             **kwargs: Additional arguments for browser options
             
         Returns:
@@ -46,7 +47,7 @@ class WebDriverFactory:
         print("Get Driver called with lane ID: ", lane_id)
         
         if browser_name == "chrome":
-            return WebDriverFactory._get_chrome_driver(headless, use_chrome_profile, download_directory, lane_id, selected_chrome_profile, **kwargs)
+            return WebDriverFactory._get_chrome_driver(headless, use_chrome_profile, download_directory, lane_id, selected_chrome_profile, run_id=run_id, **kwargs)
         elif browser_name == "firefox":
             return WebDriverFactory._get_firefox_driver(headless, **kwargs)
         elif browser_name == "edge":
@@ -74,20 +75,62 @@ class WebDriverFactory:
         else:
             print(f"No action taken for browser: {browser_name} with profile: {profile_name}")
 
-    @staticmethod
-    def _get_chrome_driver(headless=False, use_chrome_profile=False, download_directory=None, lane_id=None, selected_chrome_profile=None, **kwargs):
-        """
-        Create Chrome WebDriver instance.
+    # Chrome start-up errors that mean the profile folder is held by another Chrome
+    _PROFILE_IN_USE_MARKERS = ("user data directory is already in use", "user-data-dir", "chrome instance exited")
+    _MAX_PROFILE_TRIES = 3
 
-        Args:
-            headless: Run browser in headless mode
-            **kwargs: Additional Chrome options
+    @staticmethod
+    def _get_chrome_driver(headless=False, use_chrome_profile=False, download_directory=None, lane_id=None, selected_chrome_profile=None, run_id=None, **kwargs):
+        """
+        Create Chrome WebDriver instance with a claimed profile.
+
+        - A claimed profile is always released if Chrome fails to start.
+        - If the profile folder is in use by another Chrome, the next free profile is tried.
+        - If no profile can be claimed, warns loudly: a temporary profile means MFA every run.
 
         Returns:
-            Chrome WebDriver instance
+            (Chrome WebDriver instance, profile_name or None)
         """
+        tried: list[str] = []
+        for _ in range(WebDriverFactory._MAX_PROFILE_TRIES):
+            profile_name = None
+            if use_chrome_profile and selected_chrome_profile:
+                profile_name = selected_chrome_profile
+            elif use_chrome_profile:
+                profile_name = ConfigAssists().fetch_first_inactive_profile(
+                    browser_name="chrome", run_id=run_id, exclude=tried
+                )
+                if not profile_name:
+                    owner = (os.environ.get("CS2_RTVS_User") or "").strip() or "this tester"
+                    print(
+                        f"[RTVS][WARN] No Chrome profile available for {owner}; using a temporary profile, "
+                        "so MFA will be required and not remembered. "
+                        "Set up profiles in Controller -> Chrome Profiles."
+                    )
+            try:
+                driver = WebDriverFactory._start_chrome(
+                    headless, profile_name, download_directory, lane_id, **kwargs
+                )
+                return driver, profile_name
+            except Exception as e:
+                if profile_name and not selected_chrome_profile:
+                    # Never leave a claim behind when Chrome didn't start
+                    WebDriverFactory.release_driver_from_profile(browser_name="chrome", profile_name=profile_name)
+                in_use = any(m in str(e).lower() for m in WebDriverFactory._PROFILE_IN_USE_MARKERS)
+                if profile_name and in_use and not selected_chrome_profile:
+                    print(f"[RTVS][WARN] Chrome profile {profile_name} is in use by another Chrome; trying the next one.")
+                    tried.append(profile_name)
+                    continue
+                raise
+        raise RuntimeError(
+            f"Could not start Chrome: profiles {tried} are all in use by other Chrome windows. "
+            "Close leftover test Chrome windows and retry."
+        )
+
+    @staticmethod
+    def _start_chrome(headless, profile_name, download_directory, lane_id, **kwargs):
+        """Build Chrome options for the given profile (None = temporary profile) and start Chrome."""
         options = ChromeOptions()
-        profile_name = None
         print("Chromedriver creation started with lane ID: ", lane_id)
 
         if headless:
@@ -117,21 +160,11 @@ class WebDriverFactory:
         # options.add_argument("--disable-features=Translate,BackForwardCache")
 
 
-        # resolve Chrome profile usage
-        if use_chrome_profile and not selected_chrome_profile:
-            profile_name = ConfigAssists().fetch_first_inactive_profile(browser_name='chrome')
-            if profile_name:
-                user_data_dir = os.path.join(os.getenv("LOCALAPPDATA"), "Google", "Chrome", "User Data", profile_name)
-                # chrome_profile_path = "user-data-dir=C:\\Users\\"+pc_username+"\\AppData\\Local\\Google\\Chrome\\User Data\\"+free_chrome_profile
-                print(f"Using Chrome profile: {profile_name} located at {user_data_dir}")
-                options.add_argument(f"--user-data-dir={user_data_dir}")
-        elif use_chrome_profile and selected_chrome_profile:
-            profile_name = selected_chrome_profile
-            if profile_name:
-                user_data_dir = os.path.join(os.getenv("LOCALAPPDATA"), "Google", "Chrome", "User Data", profile_name)
-                # chrome_profile_path = "user-data-dir=C:\\Users\\"+pc_username+"\\AppData\\Local\\Google\\Chrome\\User Data\\"+free_chrome_profile
-                print(f"Using Chrome profile: {profile_name} located at {user_data_dir}")
-                options.add_argument(f"--user-data-dir={user_data_dir}")
+        # Chrome profile folder (claimed by the caller); None = temporary profile
+        if profile_name:
+            user_data_dir = os.path.join(os.getenv("LOCALAPPDATA"), "Google", "Chrome", "User Data", profile_name)
+            print(f"Using Chrome profile: {profile_name} located at {user_data_dir}")
+            options.add_argument(f"--user-data-dir={user_data_dir}")
 
 
 
@@ -167,10 +200,13 @@ class WebDriverFactory:
 
         service = ChromeService(ChromeDriverManager().install())
         driver = webdriver.Chrome(service=service, options=options)
-        driver.maximize_window()
+        try:
+            driver.maximize_window()
+        except Exception as e:
+            print(f"[RTVS][WARN] Could not maximize Chrome window: {e}")
 
-        return driver, profile_name
-    
+        return driver
+
     @staticmethod
     def _get_firefox_driver(headless=False, use_firefox_profile=False, **kwargs):
         """

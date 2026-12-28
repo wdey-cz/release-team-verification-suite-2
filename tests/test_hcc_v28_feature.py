@@ -7,7 +7,9 @@ Run via Controller GUI (DATA category) or:
 Optional env vars (defaults match the original standalone script):
   RTVS_HCC_YEAR, RTVS_HCC_MEASURES, RTVS_HCC_LOB,
   RTVS_HCC_PROVIDER_COUNT, RTVS_HCC_PATIENT_COUNT, RTVS_HCC_PATIENT_DASHBOARD,
-  RTVS_HCC_FLOAT_TOLERANCE, RTVS_HCC_PERF_TOLERANCE
+  RTVS_HCC_FLOAT_TOLERANCE, RTVS_HCC_PERF_TOLERANCE,
+  RTVS_HCC_LOAD_TIMEOUT (default 200s: wait per page/tab before hitting it again),
+  RTVS_HCC_LOAD_ATTEMPTS (default 3: total hits per page/tab before logging and continuing)
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ import pytest
 
 from core.base_page import HeaderNavBar
 from core.config import Config
-from pages.cozeva_hcc_v28_page import CozevaHCCV28Page, load_hcc_settings
+from pages.cozeva_hcc_v28_page import CozevaHCCV28Page, HCCYearNotAvailable, load_hcc_settings
 from pages.cozeva_registries_page import CozevaRegistriesPage
 
 
@@ -98,10 +100,15 @@ class TestHCCV28Validation:
             )
 
             hcc_page = CozevaHCCV28Page(driver, settings=settings)
-            report_path = hcc_page.run_hcc_v28_validation(
-                customer_value=str(rc.client_id),
-                config_assists=config_assists,
-            )
+            try:
+                report_path = hcc_page.run_hcc_v28_validation(
+                    customer_value=str(rc.client_id),
+                    config_assists=config_assists,
+                )
+            except HCCYearNotAvailable as e:
+                # Year missing for this customer: fail this customer only, no wrong-year report
+                config_assists.add_log_update(message=str(e), driver=driver, status="FAILED")
+                pytest.fail(str(e))
 
             if not Path(report_path).exists():
                 failed_cases += 1

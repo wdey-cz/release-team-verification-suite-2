@@ -36,6 +36,14 @@ FONT_FILE = Config.RTVS_ASSETS_DIR / "fonts" / "Inter.ttf"
 FALLBACK_FONT = "Segoe UI"
 BASE_FONT_PX = 15
 
+# Window sizes: narrower than COMPACT_WINDOW_WIDTH the sidebar shrinks to icons and pages get narrower margins
+MIN_WINDOW_WIDTH = 900
+COMPACT_WINDOW_WIDTH = 1100
+SIDEBAR_WIDTH = 280
+SIDEBAR_COMPACT_WIDTH = 68
+PAGE_MARGINS = (36, 30, 36, 30)
+PAGE_MARGINS_COMPACT = (18, 18, 18, 18)
+
 APP_STYLE = string.Template("""
 QMainWindow, #pageArea, #pageBody { background: $page; }
 QScrollArea#pageScroll { background: $page; border: none; }
@@ -173,7 +181,7 @@ RUN_STATUS_COLOR = {
     "ERR": "bad",
 }
 CATEGORY_OPTIONS = [("REG", "Regression"), ("DATA", "Data checks"), ("CUSTOM", "Custom")]
-ENV_OPTIONS = [("PROD", "Production (www)"), ("CERT", "Cert"), ("STAGE", "Stage"), ("TEST", "Test"), ("NOENV", "None")]
+ENV_OPTIONS = [("PROD", "Production (www)"), ("CERT", "Cert"), ("STAGE", "Stage"), ("TEST", "Test"), ("POLARIS", "Polaris"), ("NOENV", "None")]
 LOG_TYPE_DISPLAY = {"test_case": "Step", "heartbeat": "Progress", "update": "Update", "controller": "Controller"}
 PROFILE_STATUS = {
     0: ("Available", "ok"),
@@ -345,7 +353,7 @@ def ui_page(max_width: int | None = None, scroll: bool = True) -> tuple[QtWidget
     body = QtWidgets.QWidget()
     body.setObjectName("pageBody")
     outer = QtWidgets.QHBoxLayout(body)
-    outer.setContentsMargins(36, 30, 36, 30)
+    outer.setContentsMargins(*PAGE_MARGINS)  # ControllerWindow._set_compact narrows these on small windows
     content = QtWidgets.QWidget()
     if max_width:
         content.setMaximumWidth(max_width)
@@ -486,6 +494,80 @@ def ui_fit_columns(view: QtWidgets.QTableView, max_width: int = 420) -> None:
 
 def ui_plural(n: int, word: str) -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+class FlowLayout(QtWidgets.QLayout):
+    """Lays items out left to right and wraps onto the next line when the row is full
+    (used for rows of radio buttons and check boxes, so narrow windows don't cut them off)."""
+
+    def __init__(self, parent: QtWidgets.QWidget | None = None, h_spacing: int = 18, v_spacing: int = 8):
+        super().__init__(parent)
+        self._items: list[QtWidgets.QLayoutItem] = []
+        self._h = h_spacing
+        self._v = v_spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item: QtWidgets.QLayoutItem) -> None:  # noqa: N802 (Qt name)
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int):  # noqa: N802 (Qt name)
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int):  # noqa: N802 (Qt name)
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self):  # noqa: N802 (Qt name)
+        return QtCore.Qt.Orientation.Horizontal
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 (Qt name)
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 (Qt name)
+        return self._do_layout(QtCore.QRect(0, 0, width, 0), test_only=True)
+
+    def setGeometry(self, rect: QtCore.QRect) -> None:  # noqa: N802 (Qt name)
+        super().setGeometry(rect)
+        self._do_layout(rect, test_only=False)
+
+    def _visible(self) -> list[QtWidgets.QLayoutItem]:
+        return [item for item in self._items if not item.isEmpty()]
+
+    def sizeHint(self) -> QtCore.QSize:  # noqa: N802 (Qt name)
+        """Everything on one line."""
+        items = self._visible()
+        m = self.contentsMargins()
+        width = sum(i.sizeHint().width() for i in items) + self._h * max(0, len(items) - 1)
+        height = max((i.sizeHint().height() for i in items), default=0)
+        return QtCore.QSize(width + m.left() + m.right(), height + m.top() + m.bottom())
+
+    def minimumSize(self) -> QtCore.QSize:  # noqa: N802 (Qt name)
+        """As narrow as the widest item."""
+        size = QtCore.QSize()
+        for item in self._visible():
+            size = size.expandedTo(item.minimumSize())
+        m = self.contentsMargins()
+        return size + QtCore.QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    def _do_layout(self, rect: QtCore.QRect, *, test_only: bool) -> int:
+        m = self.contentsMargins()
+        area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        x, y, line_height = area.x(), area.y(), 0
+        for item in self._visible():
+            hint = item.sizeHint()
+            if line_height and x + hint.width() > area.right() + 1:  # no room left: start a new line
+                x = area.x()
+                y += line_height + self._v
+                line_height = 0
+            if not test_only:
+                item.setGeometry(QtCore.QRect(QtCore.QPoint(x, y), hint))
+            x += hint.width() + self._h
+            line_height = max(line_height, hint.height())
+        return y + line_height - rect.y() + m.bottom()
+
+
 HCC_ENV_KEYS = (
     "RTVS_HCC_YEAR",
     "RTVS_HCC_MEASURES",
@@ -709,31 +791,47 @@ class RunTestForm(QtWidgets.QWidget):
         root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(16)
-        root.addWidget(ui_page_header(
-            "Run a test", "Choose what to test, where, and which users to test as. Then click Start test."))
+
+        # --- Header with Start test (kept at the top so it is visible without scrolling) ---
+        head_row = QtWidgets.QHBoxLayout()
+        head_row.setSpacing(12)
+        head_row.addWidget(ui_page_header(
+            "Run a test", "Choose what to test, where, and which users to test as. Then click Start test."), 1)
+        self.start_btn = ui_primary("Start test")
+        self.start_btn.setMinimumHeight(40)
+        self.start_btn.setMinimumWidth(130)
+        head_row.addWidget(self.start_btn, 0, QtCore.Qt.AlignmentFlag.AlignBottom)
+        root.addLayout(head_row)
+        self.summary_label = ui_label("", wrap=True)
+        root.addWidget(self.summary_label)
 
         # --- 1. What to test ---
         card, lay = ui_card("1. What to test")
         self.category_group = QtWidgets.QButtonGroup(self)
-        cat_row = QtWidgets.QHBoxLayout()
-        cat_row.setSpacing(18)
-        cat_row.addWidget(self._row_label("Test type"))
+        cat_options = FlowLayout()
         for value, text in CATEGORY_OPTIONS:
             rb = QtWidgets.QRadioButton(text)
             rb.setProperty("value", value)
             rb.setChecked(value == "REG")
             self.category_group.addButton(rb)
-            cat_row.addWidget(rb)
-        cat_row.addStretch(1)
-        lay.addLayout(cat_row)
+            cat_options.addWidget(rb)
+        lay.addLayout(self._field_row("Test type", cat_options))
 
         self.marker_combo = QtWidgets.QComboBox()
         self.marker_combo.setEditable(False)
-        self.marker_combo.setMinimumWidth(500)
+        # Grows with the window up to 500px, shrinks to 220px on narrow windows
+        self.marker_combo.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.marker_combo.setMinimumContentsLength(20)
+        self.marker_combo.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
+        self.marker_combo.setMinimumWidth(220)
+        self.marker_combo.setMaximumWidth(500)
         self.package_desc_input = ui_label("", "muted", wrap=True)  # the selected package's description
         pkg_col = QtWidgets.QVBoxLayout()
         pkg_col.setSpacing(4)
-        pkg_col.addWidget(self.marker_combo, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+        combo_row = QtWidgets.QHBoxLayout()  # the trailing stretch keeps the combo left-aligned past its max width
+        combo_row.addWidget(self.marker_combo, 1)
+        combo_row.addStretch(0)
+        pkg_col.addLayout(combo_row)
         pkg_col.addWidget(self.package_desc_input)
         pkg_row = QtWidgets.QHBoxLayout()
         pkg_row.setSpacing(18)
@@ -745,23 +843,21 @@ class RunTestForm(QtWidgets.QWidget):
         # --- 2. Where to test ---
         card, lay = ui_card("2. Where to test")
         self.env_group = QtWidgets.QButtonGroup(self)
-        env_row = QtWidgets.QHBoxLayout()
-        env_row.setSpacing(18)
-        env_row.addWidget(self._row_label("Environment"))
+        env_options = FlowLayout()
         for value, text in ENV_OPTIONS:
             rb = QtWidgets.QRadioButton(text)
             rb.setProperty("value", value)
             rb.setChecked(value == "PROD")
             self.env_group.addButton(rb)
-            env_row.addWidget(rb)
-        env_row.addStretch(1)
-        lay.addLayout(env_row)
+            env_options.addWidget(rb)
+        lay.addLayout(self._field_row("Environment", env_options))
         root.addWidget(card)
 
         # --- 3. Who to test as ---
         card, lay = ui_card("3. Who to test as")
-        panes = QtWidgets.QHBoxLayout()
+        panes = QtWidgets.QHBoxLayout()  # side by side; stacked when the page is narrow (see resizeEvent)
         panes.setSpacing(14)
+        self._panes_row = panes
         self.clients_list = self._make_check_list("Customers")
         self.roles_list = self._make_check_list("User roles")
         self.browsers_list = self._make_check_list("Browsers")
@@ -789,8 +885,9 @@ class RunTestForm(QtWidgets.QWidget):
 
         # --- 4. HCC V28 settings (only for the HCC V28 package) ---
         self.hcc_card, lay = ui_card("4. HCC V28 settings")
-        hcc_row = QtWidgets.QHBoxLayout()
+        hcc_row = QtWidgets.QHBoxLayout()  # stacked when the page is narrow (see resizeEvent)
         hcc_row.setSpacing(16)
+        self._hcc_row = hcc_row
         self.measures_list = self._make_check_list("Measures to check", with_select_all=True)
         self.measures_list["select_row"].setVisible(True)
         hcc_row.addWidget(self.measures_list["group"], 1)
@@ -825,9 +922,8 @@ class RunTestForm(QtWidgets.QWidget):
         self.advanced_btn.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.advanced_btn.setArrowType(QtCore.Qt.ArrowType.RightArrow)
         self.advanced_btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
-        head.addWidget(self.advanced_btn)
-        head.addWidget(ui_label("run name, hidden browser, typing values in, running in parallel", "small"))
-        head.addStretch(1)
+        head.addWidget(self.advanced_btn, 0, QtCore.Qt.AlignmentFlag.AlignTop)
+        head.addWidget(ui_label("run name, hidden browser, typing values in, running in parallel", "small", wrap=True), 1)
         lay.addLayout(head)
 
         self.advanced_box = QtWidgets.QWidget()
@@ -835,7 +931,7 @@ class RunTestForm(QtWidgets.QWidget):
         adv.setContentsMargins(0, 4, 0, 0)
         adv.setHorizontalSpacing(18)
         adv.setVerticalSpacing(14)
-        adv.setColumnMinimumWidth(0, 230)
+        adv.setColumnMinimumWidth(0, 180)
         adv.setColumnStretch(1, 1)
 
         self.prefix_input = QtWidgets.QLineEdit("RTVS")
@@ -885,11 +981,9 @@ class RunTestForm(QtWidgets.QWidget):
         par_box.setSpacing(8)
         par_box.addWidget(ui_label(
             "Split the run into separate browser windows (lanes) that run at the same time.", "small", wrap=True))
-        chk_row = QtWidgets.QHBoxLayout()
-        chk_row.setSpacing(18)
+        chk_row = FlowLayout()
         for chk in (self.mp_clients_chk, self.mp_roles_chk, self.mp_browsers_chk):
             chk_row.addWidget(chk)
-        chk_row.addStretch(1)
         par_box.addLayout(chk_row)
         max_row = QtWidgets.QHBoxLayout()
         max_row.addWidget(ui_label("At most"))
@@ -904,16 +998,6 @@ class RunTestForm(QtWidgets.QWidget):
         lay.addWidget(self.advanced_box)
         root.addWidget(card)
         self.advanced_btn.toggled.connect(self._on_advanced_toggled)
-
-        # --- Summary + Start ---
-        foot = QtWidgets.QHBoxLayout()
-        foot.setSpacing(12)
-        self.summary_label = ui_label("", wrap=True)
-        self.start_btn = ui_primary("Start test")
-        self.start_btn.setMinimumHeight(40)
-        foot.addWidget(self.summary_label, 1)
-        foot.addWidget(self.start_btn)
-        root.addLayout(foot)
         root.addStretch(1)
 
         # Signals
@@ -942,6 +1026,24 @@ class RunTestForm(QtWidgets.QWidget):
         lab = ui_label(text)
         lab.setFixedWidth(self.LABEL_WIDTH)
         return lab
+
+    def _field_row(self, label: str, options: QtWidgets.QLayout) -> QtWidgets.QHBoxLayout:
+        """A label on the left and options that wrap onto more lines when the page is narrow."""
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(18)
+        row.addWidget(self._row_label(label), 0, QtCore.Qt.AlignmentFlag.AlignTop)
+        row.addLayout(options, 1)
+        return row
+
+    STACK_BELOW_WIDTH = 640  # form width below which the side-by-side lists are stacked
+
+    def resizeEvent(self, event: QtGui.QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        direction = (QtWidgets.QBoxLayout.Direction.TopToBottom if event.size().width() < self.STACK_BELOW_WIDTH
+                     else QtWidgets.QBoxLayout.Direction.LeftToRight)
+        for row in (self._panes_row, self._hcc_row):
+            if row.direction() != direction:
+                row.setDirection(direction)
 
     def category(self) -> str:
         btn = self.category_group.checkedButton()
@@ -1503,7 +1605,8 @@ class ControllerWindow(QtWidgets.QMainWindow):
         self._workers: dict[str, TestRunWorker] = {}
         self.setWindowTitle("RTVS Controller")
         self.resize(1440, 900)
-        self.showMaximized()
+        self.setMinimumWidth(MIN_WINDOW_WIDTH)
+        self._compact: bool | None = None  # sidebar shrunk to icons (set by _set_compact on resize)
 
         self.assists: ConfigAssists | None = None
 
@@ -1516,31 +1619,42 @@ class ControllerWindow(QtWidgets.QMainWindow):
 
         sidebar = QtWidgets.QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(280)
+        sidebar.setFixedWidth(SIDEBAR_WIDTH)
+        self.sidebar = sidebar
         side = QtWidgets.QVBoxLayout(sidebar)
         side.setContentsMargins(14, 22, 14, 16)
         side.setSpacing(4)
+        self._side_lay = side
 
         # Logo and name
         brand = QtWidgets.QHBoxLayout()
         brand.setContentsMargins(8, 0, 0, 0)
         brand.setSpacing(12)
-        logo = QtWidgets.QLabel()
+        self._brand_lay = brand
+        self.logo_label = QtWidgets.QLabel()
+        self._logo_pixmaps: dict[bool, QtGui.QPixmap] = {}  # compact? -> logo
         logo_pm = QtGui.QPixmap(str(Config.RTVS_ASSETS_DIR / "CombinedCo_RTVS2_logo_cropped_textless.png"))
         if not logo_pm.isNull():
             dpr = self.devicePixelRatioF()
-            logo_pm = logo_pm.scaledToHeight(int(30 * dpr), QtCore.Qt.TransformationMode.SmoothTransformation)
-            logo_pm.setDevicePixelRatio(dpr)
-            logo.setPixmap(logo_pm)
-        brand.addWidget(logo, 0, QtCore.Qt.AlignmentFlag.AlignVCenter)
-        names = QtWidgets.QVBoxLayout()
+            wide = logo_pm.scaledToHeight(int(30 * dpr), QtCore.Qt.TransformationMode.SmoothTransformation)
+            narrow = logo_pm.scaledToWidth(int((SIDEBAR_COMPACT_WIDTH - 24) * dpr),
+                                           QtCore.Qt.TransformationMode.SmoothTransformation)
+            for compact, pm in ((False, wide), (True, narrow)):
+                pm.setDevicePixelRatio(dpr)
+                self._logo_pixmaps[compact] = pm
+            self.logo_label.setPixmap(wide)
+        brand.addWidget(self.logo_label, 0, QtCore.Qt.AlignmentFlag.AlignVCenter)
+        self._brand_names = QtWidgets.QWidget()
+        names = QtWidgets.QVBoxLayout(self._brand_names)
+        names.setContentsMargins(0, 0, 0, 0)
         names.setSpacing(0)
         names.addWidget(ui_label("RTVS", "appName"))
         names.addWidget(ui_label("Release Team\nVerification Suite", "appTag"))
-        brand.addLayout(names, 1)
+        brand.addWidget(self._brand_names, 1)
         side.addLayout(brand)
 
-        side.addWidget(ui_label("MENU", "navSection"))
+        self._nav_section = ui_label("MENU", "navSection")
+        side.addWidget(self._nav_section)
         self.nav = QtWidgets.QListWidget()
         self.nav.setObjectName("nav")
         self.nav.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
@@ -1554,6 +1668,7 @@ class ControllerWindow(QtWidgets.QMainWindow):
         theme_lay = QtWidgets.QHBoxLayout(theme_box)
         theme_lay.setContentsMargins(4, 4, 4, 4)
         theme_lay.setSpacing(4)
+        self._theme_lay = theme_lay
         self.theme_buttons: dict[str, QtWidgets.QPushButton] = {}
         theme_group = QtWidgets.QButtonGroup(self)
         theme_group.setExclusive(True)
@@ -1578,10 +1693,14 @@ class ControllerWindow(QtWidgets.QMainWindow):
         acc = QtWidgets.QHBoxLayout(account_box)
         acc.setContentsMargins(12, 12, 12, 12)
         acc.setSpacing(12)
+        self._account_lay = acc
         self.account_avatar = QtWidgets.QLabel()
         self.account_avatar.setPixmap(ui_avatar(""))
+        self.account_avatar.setToolTip("Not signed in")
         acc.addWidget(self.account_avatar, 0, QtCore.Qt.AlignmentFlag.AlignTop)
-        acc_text = QtWidgets.QVBoxLayout()
+        self._account_text = QtWidgets.QWidget()
+        acc_text = QtWidgets.QVBoxLayout(self._account_text)
+        acc_text.setContentsMargins(0, 0, 0, 0)
         acc_text.setSpacing(2)
         self.account_name_label = ui_label("Not signed in", "accountName")
         acc_text.addWidget(self.account_name_label)
@@ -1595,7 +1714,7 @@ class ControllerWindow(QtWidgets.QMainWindow):
         )
         acc_text.addSpacing(6)
         acc_text.addWidget(self.btn_account_chip, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
-        acc.addLayout(acc_text, 1)
+        acc.addWidget(self._account_text, 1)
         side.addWidget(account_box)
         main_lay.addWidget(sidebar)
 
@@ -1625,12 +1744,54 @@ class ControllerWindow(QtWidgets.QMainWindow):
                             (self.chrome_tab, "Chrome profiles"), (self.customers_page, "Customer accounts")):
             self.pages.addWidget(page)
             item = QtWidgets.QListWidgetItem(ui_svg_icon(NAV_ICONS[label], theme_color("side_muted"), "#ffffff"), label)
+            item.setData(QtCore.Qt.ItemDataRole.UserRole, label)  # the text is hidden when the sidebar is compact
             item.setSizeHint(QtCore.QSize(0, 42))
             self.nav.addItem(item)
         self.nav.currentRowChanged.connect(self._on_tab_changed)
         self.nav.setCurrentRow(0)
 
         self.statusBar().showMessage("Ready")
+        self._set_compact(self.width() < COMPACT_WINDOW_WIDTH)
+        self.showMaximized()
+
+    # Responsive layout
+
+    def resizeEvent(self, event: QtGui.QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        if self._compact is not None:  # the window is fully built
+            self._set_compact(event.size().width() < COMPACT_WINDOW_WIDTH)
+
+    def _set_compact(self, compact: bool) -> None:
+        """On narrow windows shrink the sidebar to icons (names show as tooltips) and narrow the page margins."""
+        if compact == self._compact:
+            return
+        self._compact = compact
+        self.sidebar.setFixedWidth(SIDEBAR_COMPACT_WIDTH if compact else SIDEBAR_WIDTH)
+        self._side_lay.setContentsMargins(*((10, 18, 10, 12) if compact else (14, 22, 14, 16)))
+
+        self._brand_names.setVisible(not compact)
+        self._brand_lay.setContentsMargins(*((2, 0, 0, 6) if compact else (8, 0, 0, 0)))
+        if compact in self._logo_pixmaps:
+            self.logo_label.setPixmap(self._logo_pixmaps[compact])
+        self._nav_section.setVisible(not compact)
+        for i in range(self.nav.count()):
+            item = self.nav.item(i)
+            label = item.data(QtCore.Qt.ItemDataRole.UserRole)
+            item.setText("" if compact else label)
+            item.setToolTip(label if compact else "")
+
+        self._theme_lay.setDirection(QtWidgets.QBoxLayout.Direction.TopToBottom if compact
+                                     else QtWidgets.QBoxLayout.Direction.LeftToRight)
+        for key, text in THEME_NAMES:
+            self.theme_buttons[key].setText("" if compact else text)
+
+        self._account_text.setVisible(not compact)
+        self._account_lay.setContentsMargins(*((5, 5, 5, 5) if compact else (12, 12, 12, 12)))
+
+        margins = PAGE_MARGINS_COMPACT if compact else PAGE_MARGINS
+        for body in self.findChildren(QtWidgets.QWidget, "pageBody"):
+            if body.layout() is not None:
+                body.layout().setContentsMargins(*margins)
 
     # Theme
 
@@ -1652,7 +1813,8 @@ class ControllerWindow(QtWidgets.QMainWindow):
         self._paint_theme_icons()
         for i in range(self.nav.count()):
             item = self.nav.item(i)
-            item.setIcon(ui_svg_icon(NAV_ICONS[item.text()], theme_color("side_muted"), "#ffffff"))
+            label = item.data(QtCore.Qt.ItemDataRole.UserRole)
+            item.setIcon(ui_svg_icon(NAV_ICONS[label], theme_color("side_muted"), "#ffffff"))
         username = (os.environ.get("CS2_RTVS_User") or "").strip()
         self.account_avatar.setPixmap(ui_avatar(username))
         wm = getattr(self, "_log_watermark_label", None)
@@ -1961,6 +2123,7 @@ class ControllerWindow(QtWidgets.QMainWindow):
             self.account_avatar.setPixmap(ui_avatar(""))
             self.btn_account_chip.setText("Log in…")
             self.btn_account_chip.setToolTip("No tester account found. Click to log in")
+        self.account_avatar.setToolTip(self.account_name_label.text())  # the name is hidden when the sidebar is compact
         self._refresh_home_status()
 
     def _on_account_chip_clicked(self):
@@ -2206,8 +2369,11 @@ class ControllerWindow(QtWidgets.QMainWindow):
         if not name:
             QtWidgets.QMessageBox.information(self, "Select a row", "Select a profile row first.")
             return
-        mfa_config.CONFIGURE_MFA(name)
-        self._append_log(f"[OK] Configured MFA for: {name}")
+        # MFA is per site, so use the environment selected on the Run Tests form
+        run_form = getattr(self, "run_form", None)
+        env = run_form.env() if run_form is not None else "PROD"
+        mfa_config.CONFIGURE_MFA(name, env)
+        self._append_log(f"[OK] Configured MFA for: {name} ({env})")
         self._refresh_profiles_table()
 
     def _set_selected_profile_active(self):
@@ -2292,9 +2458,15 @@ class ControllerWindow(QtWidgets.QMainWindow):
         top.addWidget(ui_label("Customer"))
         self.customer_name_combo = QtWidgets.QComboBox()
         self.customer_name_combo.setEditable(False)
-        self.customer_name_combo.setMinimumWidth(400)
+        # Grows with the window up to 400px, shrinks to 220px on narrow windows
+        self.customer_name_combo.setSizeAdjustPolicy(
+            QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.customer_name_combo.setMinimumContentsLength(20)
+        self.customer_name_combo.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
+        self.customer_name_combo.setMinimumWidth(220)
+        self.customer_name_combo.setMaximumWidth(400)
         self.customer_name_combo.addItems(sorted(db.get_customer_names_list()))
-        top.addWidget(self.customer_name_combo)
+        top.addWidget(self.customer_name_combo, 2)
 
         self.btn_load_customer = QtWidgets.QPushButton("Show accounts")
         self.btn_load_customer.clicked.connect(lambda: self._safe_call("Load customer", self._load_customer))

@@ -48,6 +48,16 @@ class Config:
     # Base URL for the application
     BASE_URL = os.getenv("BASE_URL", "https://www.cozeva.com")
 
+    # Site for each environment chosen in the controller (rc.env / TEST_ENV).
+    # Environments not listed here (e.g. NOENV) fall back to BASE_URL.
+    ENV_BASE_URLS = {
+        "PROD": "https://www.cozeva.com",
+        "CERT": "https://cert.cozeva.com",
+        "STAGE": "https://stage.cozeva.com",
+        "TEST": "https://test.cozeva.com",
+        "POLARIS": "https://polaris.cozeva.com",
+    }
+
     # Project root in dev mode (core/config.py is inside core)
     RTVS_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -104,8 +114,10 @@ class Config:
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
     @classmethod
-    def get_base_url(cls):
-        return cls.BASE_URL
+    def get_base_url(cls, env=None):
+        """Site for `env` (PROD, CERT, ...). With no env, uses TEST_ENV (set by the controller)."""
+        env = (env or cls.TEST_ENV or "").strip().upper()
+        return cls.ENV_BASE_URLS.get(env, cls.BASE_URL)
 
     @classmethod
     def get_browser(cls):

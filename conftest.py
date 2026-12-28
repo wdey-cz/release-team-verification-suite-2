@@ -70,7 +70,7 @@ def session_driver(request, config_assists, init_session_state):
     headless = Config.is_headless()
     rc = config_assists.get_run_configuration()
     print("inside sessiondriver, with lane_id: ", rc.lane_id)
-    driver, profile = WebDriverFactory.get_driver(browser_name=browser, headless=headless, use_chrome_profile=True, download_directory=Config.RTVS_DOWNLOADS_DIR, lane_id = rc.lane_id)
+    driver, profile = WebDriverFactory.get_driver(browser_name=browser, headless=headless, use_chrome_profile=True, download_directory=Config.RTVS_DOWNLOADS_DIR, lane_id = rc.lane_id, run_id=rc.run_id)
 
     # Set timeouts
     driver.set_page_load_timeout(Config.PAGE_LOAD_TIMEOUT)
@@ -86,8 +86,11 @@ def session_driver(request, config_assists, init_session_state):
 
     # Teardown: Take screenshot on failure and quit driver
 
-    driver.quit()
-    WebDriverFactory.release_driver_from_profile(browser_name=browser, profile_name=profile)
+    try:
+        driver.quit()
+    finally:
+        # Always free the profile, even if quit() fails, so the next run can reuse its MFA
+        WebDriverFactory.release_driver_from_profile(browser_name=browser, profile_name=profile)
 
 
 
@@ -187,7 +190,9 @@ def logged_in_driver(session_driver, config_assists):
 
     login_page = CozevaLoginPage(session_driver)
     print("Navigating to login page...")
-    login_page.go_to_login_page("https://www.cozeva.com")
+    login_url = Config.get_base_url(rc.env)
+    print(f"Environment: {rc.env} -> {login_url}")
+    login_page.go_to_login_page(login_url)
     print("Performing login...")
     username = os.environ.get("CS2_RTVS_User")
     password = os.environ.get("CS2_RTVS_Password")
@@ -389,7 +394,7 @@ def pytest_addoption(parser):
         Fields - run_id:
             - prefix : RTVS
             - category : REG or DATA
-            - env : PROD, CERT, STAGE, NOENV
+            - env : PROD, CERT, STAGE, TEST, POLARIS, NOENV
             - test_case_package : ComboPack1, ComboPack2, DefaultRegressionPack, AnalyticsPack, PatientDashboardPack, SidebarPack AWV, PracticeProviderCompare
             - timestamp : YYYYMMDD_HHMMSS
             - unique id : random 4 digit number
@@ -406,13 +411,13 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture
-def base_url():
+def base_url(config_assists, init_session_state):
     """
-    Fixture to provide the base URL.
+    Fixture to provide the base URL of the environment selected for this run.
 
     Returns:
-        Base URL string
+        Base URL string, e.g. https://cert.cozeva.com
     """
-    return Config.get_base_url()
+    return Config.get_base_url(config_assists.get_run_configuration().env)
 
 
