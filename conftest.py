@@ -70,7 +70,7 @@ def session_driver(request, config_assists, init_session_state):
     headless = Config.is_headless()
     rc = config_assists.get_run_configuration()
     print("inside sessiondriver, with lane_id: ", rc.lane_id)
-    driver, profile = WebDriverFactory.get_driver(browser_name=browser, headless=headless, use_chrome_profile=True, download_directory=Config.RTVS_DOWNLOADS_DIR, lane_id = rc.lane_id)
+    driver, profile = WebDriverFactory.get_driver(browser_name=browser, headless=headless, use_chrome_profile=True, download_directory=Config.RTVS_DOWNLOADS_DIR, lane_id = rc.lane_id, run_id=rc.run_id)
 
     # Set timeouts
     driver.set_page_load_timeout(Config.PAGE_LOAD_TIMEOUT)
@@ -86,8 +86,11 @@ def session_driver(request, config_assists, init_session_state):
 
     # Teardown: Take screenshot on failure and quit driver
 
-    driver.quit()
-    WebDriverFactory.release_driver_from_profile(browser_name=browser, profile_name=profile)
+    try:
+        driver.quit()
+    finally:
+        # Always free the profile, even if quit() fails, so the next run can reuse its MFA
+        WebDriverFactory.release_driver_from_profile(browser_name=browser, profile_name=profile)
 
 
 
@@ -187,7 +190,9 @@ def logged_in_driver(session_driver, config_assists):
 
     login_page = CozevaLoginPage(session_driver)
     print("Navigating to login page...")
-    login_page.go_to_login_page("https://www.cozeva.com")
+    login_url = Config.get_base_url(rc.env)
+    print(f"Environment: {rc.env} -> {login_url}")
+    login_page.go_to_login_page(login_url)
     print("Performing login...")
     username = os.environ.get("CS2_RTVS_User")
     password = os.environ.get("CS2_RTVS_Password")
@@ -201,7 +206,7 @@ def logged_in_driver(session_driver, config_assists):
     mfa_page = CozevaMFAPage(session_driver)
     if mfa_page.is_mfa_page_opened():
         mfa_page.wait_for_user_mfa_and_navigation(timeout=180)
-        config_assists.update_profile_mfa_time(rc.browser_profile)
+        config_assists.update_profile_mfa_time(rc.browser_profile, env=rc.env)
 
     reason_page = CozevaReasonForLoginPage(session_driver)
     if reason_page.is_reason_page_opened():
@@ -244,6 +249,55 @@ def logged_in_driver(session_driver, config_assists):
     if user_role != "Cozeva Support":
         header_nav = HeaderNavBar(session_driver)
         header_nav.switch_back()
+
+
+@pytest.fixture(scope="session")
+def logged_in_driver_polaris(session_driver, config_assists):
+    """
+    Fixture to provide a WebDriver instance logged in to Polaris.
+
+    PLACEHOLDER: structure only. Every TODO below still needs the real Polaris
+    URL, credentials source, page objects and post-login checks.
+
+    Args:
+        session_driver: WebDriver instance from session_driver fixture
+        config_assists: ConfigAssists instance
+    """
+    # get the run config
+    rc = config_assists.get_run_configuration()
+
+    # get the db
+    db = config_assists.db
+
+    # TODO: replace with a Polaris login page object, for example PolarisLoginPage(session_driver).
+    # login_page = PolarisLoginPage(session_driver)
+    print("Navigating to Polaris login page...")
+    # TODO: resolve the Polaris URL from config/run configuration, do not hardcode it here.
+    # login_page.go_to_login_page(<polaris_url>)
+
+    print("Performing Polaris login...")
+    # TODO: confirm the Polaris credential source. Placeholder environment variable names.
+    username = os.environ.get("POLARIS_RTVS_User")
+    password = os.environ.get("POLARIS_RTVS_Password")
+    if not username or not password:
+        raise RuntimeError("POLARIS_RTVS_User / POLARIS_RTVS_Password environment variables are not set.")
+    # login_page.enter_credentials_and_login(username, password)
+
+    # TODO: MFA / SSO handling for Polaris, if applicable (follow the approved session and profile workflow).
+
+    # TODO: Polaris landing page readiness check, fail here if login did not complete.
+
+    # TODO: role handling (masquerade or equivalent) if Polaris needs it.
+
+    print("Polaris login complete. Current URL:", session_driver.current_url)
+
+    rc.base_landing_url = session_driver.current_url
+    print("Polaris logged in driver setup complete.")
+
+    yield session_driver
+
+    # TODO: Polaris teardown (logout or switch back), if applicable.
+
 
 @pytest.fixture(autouse=True)
 def auto_log_test_lifecycle(request, config_assists, session_driver):
@@ -340,7 +394,7 @@ def pytest_addoption(parser):
         Fields - run_id:
             - prefix : RTVS
             - category : REG or DATA
-            - env : PROD, CERT, STAGE, NOENV
+            - env : PROD, CERT, STAGE, TEST, POLARIS, NOENV
             - test_case_package : ComboPack1, ComboPack2, DefaultRegressionPack, AnalyticsPack, PatientDashboardPack, SidebarPack AWV, PracticeProviderCompare
             - timestamp : YYYYMMDD_HHMMSS
             - unique id : random 4 digit number
@@ -357,13 +411,13 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture
-def base_url():
+def base_url(config_assists, init_session_state):
     """
-    Fixture to provide the base URL.
+    Fixture to provide the base URL of the environment selected for this run.
 
     Returns:
-        Base URL string
+        Base URL string, e.g. https://cert.cozeva.com
     """
-    return Config.get_base_url()
+    return Config.get_base_url(config_assists.get_run_configuration().env)
 
 

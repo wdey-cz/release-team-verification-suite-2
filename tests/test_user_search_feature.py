@@ -572,7 +572,7 @@ class TestUserSearch:
                     def check_login_admin():
                         landing, mfa_done = page.login_as_admin(rc.client_id)
                         if mfa_done:
-                            config_assists.update_profile_mfa_time(rc.browser_profile)
+                            config_assists.update_profile_mfa_time(rc.browser_profile, env=rc.env)
                         return True, f"Logged back in with the run's account ({landing})."
 
                     if no_user:

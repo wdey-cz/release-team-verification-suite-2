@@ -1,6 +1,7 @@
 import time
 import traceback
 import os
+from urllib.parse import urlsplit
 
 from core.driver_factory import WebDriverFactory
 from core.config import Config
@@ -11,8 +12,33 @@ from pages.cozeva_mfa_page import CozevaMFAPage
 from pages.cozeva_login_page import CozevaLoginPage
 from pages.cozeva_reason_for_login_page import CozevaReasonForLoginPage
 
-def CONFIGURE_MFA(profile):
-    """Configure MFA for the selected Chrome profile."""
+
+def _delete_site_cookies(driver, base_url):
+    """
+    Delete the cookies set by `base_url`'s host only (e.g. cert.cozeva.com).
+    Cookies of other environments and shared parent-domain cookies (.cozeva.com) are kept.
+    Returns how many cookies were deleted.
+    """
+    host = (urlsplit(base_url).hostname or "").lower()
+    if not host:
+        return 0
+    cookies = driver.execute_cdp_cmd("Network.getAllCookies", {}).get("cookies", [])
+    removed = 0
+    for cookie in cookies:
+        domain = str(cookie.get("domain", "")).lower()
+        if domain.lstrip(".") != host:
+            continue
+        driver.execute_cdp_cmd("Network.deleteCookies", {
+            "name": cookie.get("name", ""),
+            "domain": cookie.get("domain", ""),
+            "path": cookie.get("path", "/"),
+        })
+        removed += 1
+    return removed
+
+
+def CONFIGURE_MFA(profile, env=None):
+    """Configure MFA for the selected Chrome profile on the site of `env` (PROD, CERT, ...)."""
 
     driver = None
     db = None
@@ -31,11 +57,14 @@ def CONFIGURE_MFA(profile):
 
         login_page = CozevaLoginPage(driver)
 
-        print("Navigating to login page...")
-        login_page.go_to_login_page("https://www.cozeva.com")
+        base_url = Config.get_base_url(env)
+        print(f"Navigating to login page ({Config.mfa_env(env)}: {base_url})...")
+        login_page.go_to_login_page(base_url)
 
-        driver.execute_cdp_cmd("Network.clearBrowserCookies", {})
-        driver.delete_all_cookies()
+        # Only this environment's cookies: the profile stays signed in on the other environments
+        removed = _delete_site_cookies(driver, base_url)
+        print(f"Deleted {removed} cookie(s) for {urlsplit(base_url).hostname}")
+        login_page.go_to_login_page(base_url)
 
         login_page.sleep_code(2)
 
@@ -63,7 +92,8 @@ def CONFIGURE_MFA(profile):
 
             db.edit_chrome_profile_table(
                 change_type='UPDATE_MFA_TIME',
-                profile_name=profile
+                profile_name=profile,
+                env=env
             )
 
         # Handle reason for login

@@ -249,7 +249,7 @@ class TestAnalytics:
             )
 
             traceback.print_exc()
-            assert False, f"Test failed due to exception: {e}"
+            raise
 
     def fetch_all_worksheet_names(self) -> list[str]:
         """
@@ -651,4 +651,4 @@ class TestAnalytics:
                 status="Failed"
             )
 
-            assert False, f"Test failed due to exception : {e}"
+            raise

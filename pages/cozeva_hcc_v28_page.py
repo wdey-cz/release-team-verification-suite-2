@@ -14,6 +14,7 @@ import random
 import time
 import traceback
 from dataclasses import dataclass, field
+from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 
 from openpyxl import Workbook
@@ -42,7 +43,10 @@ from core.helpers import Helpers
 MEASURES = {
     400: "Review of Chronic Conditions",
     551: "Review of Suspect conditions",
+    1003: "Review of Rx Chronic Conditions",
+    1004: "Review of Rx Suspect Conditions",
     553: "HCC Score",
+    1005: "Rx HCC Score",
     554: "Review of ACA Chronic Conditions",
     555: "Review of ACA Suspect Conditions",
     556: "ACA HCC Score",
@@ -50,6 +54,7 @@ MEASURES = {
     516: "Review of Medicaid Chronic Conditions",
     526: "Review of Medicaid Suspect Conditions",
     558: "RAF Score",
+    1006: "Rx RAF Score",
     557: "HCC Opportunity",
 }
 
@@ -58,7 +63,10 @@ MEASURE_SHORT_NAMES = {
     "Review of Chronic Conditions": "RCCB",
     "Review of Chronic Conditions Version 28": "RCCB",
     "Review of Suspect conditions": "RSC",
+    "Review of Rx Chronic Conditions": "RxRCC",
+    "Review of Rx Suspect Conditions": "RxRSC",
     "HCC Score": "HCC Score",
+    "Rx HCC Score": "RxHCC",
     "Review of ACA Chronic Conditions": "ACA RCC",
     "Review of ACA Suspect Conditions": "ACA RSC",
     "ACA HCC Score": "ACA HCC Score",
@@ -66,6 +74,7 @@ MEASURE_SHORT_NAMES = {
     "Review of Medicaid Chronic Conditions": "Medicaid RCC",
     "Review of Medicaid Suspect Conditions": "Medicaid RSC",
     "RAF Score": "RAF Score",
+    "Rx RAF Score": "RxRAF",
     "HCC Opportunity": "HCC Opportunity",
     "HCC Efficiency": "HCC Efficiency",
 }
@@ -87,14 +96,24 @@ EXPORT_VALIDATE_MEASURES = [
     "One-Year Recapture Rate (Risk Adjustment Version 24)",
 ]
 
-# Score-type names used when branching MSPL score math
+# HCC Score-type names: MSPL validated with clinical/coded/potential RAF score math
 SCORE_MEASURES = [
     "HCC Score",
     "ACA HCC Score",
+    "Rx HCC Score",
+]
+
+# RAF Score-type names: MSPL num = avg HCC Gap, den = avg Potential RAF (from export)
+RAF_SCORE_MEASURES = [
     "RAF Score",
     "RAF Score (Version 28)",
     "RAF Score (ESRD Model)",
+    "Rx RAF Score",
 ]
+
+# Export column headers (exact, as shown in UI) used for RAF Score validation
+RAF_EXPORT_NUM_HEADER = "HCC Gap"
+RAF_EXPORT_DEN_HEADER = "Potential RAF"
 
 # ACA rate-type names used when branching MSPL gap math
 ACA_RATE_MEASURES = [
@@ -103,6 +122,10 @@ ACA_RATE_MEASURES = [
     "One-Year ACA HCC Suspect Rate",
     "Review of ACA Suspect Condition",
 ]
+
+class HCCYearNotAvailable(Exception):
+    """Selected measurement year is not offered in the customer's registry year filter."""
+
 
 # Common Selenium exceptions caught around fragile UI clicks
 SELENIUM_EXC = (
@@ -130,6 +153,8 @@ class HCCSettings:
     csv_download_dir: str = ""
     report_dir: str = ""
     lane_id: str | None = None
+    load_timeout: int = 200  # Seconds to wait for a page/tab before hitting it again
+    load_attempts: int = 3  # Total hits per page/tab (first + re-hits) before logging and moving on
 
 
 def load_hcc_settings(
@@ -160,6 +185,8 @@ def load_hcc_settings(
         csv_download_dir=str(csv_download_dir),
         report_dir=str(report_dir),
         lane_id=str(lane_id) if lane_id is not None else None,
+        load_timeout=max(1, int(os.getenv("RTVS_HCC_LOAD_TIMEOUT", "200") or 200)),
+        load_attempts=max(1, int(os.getenv("RTVS_HCC_LOAD_ATTEMPTS", "3") or 3)),
     )
 
 
@@ -228,6 +255,35 @@ def csvAddition(filepath):
     return Gaps, Conditions, Disconfirms, Clinical, Potential, Coded, (len(rows) - 2)
 
 
+def sum_export_columns(filepath, headers):
+    """
+    Sum export columns whose header text matches exactly (after strip).
+    Same layout as csvAddition: header row is rows[1], data starts at rows[2].
+    Returns (totals_by_header, patient_count, missing_headers).
+    """
+    with open(filepath, newline="") as csvfile:
+        rows = list(csv.reader(csvfile, delimiter=","))
+    header_row = [str(h).strip() for h in rows[1]] if len(rows) > 1 else []
+    col_index = {h: header_row.index(h) for h in headers if h in header_row}
+    missing = [h for h in headers if h not in col_index]
+    totals = {h: 0.0 for h in headers}
+    patient_count = 0
+    for r in range(2, len(rows)):
+        row = rows[r]
+        if not any(str(cell).strip() for cell in row):  # Skip blank rows
+            continue
+        patient_count += 1
+        for h, idx in col_index.items():
+            raw = str(row[idx]).strip().replace(",", "") if idx < len(row) else ""
+            if raw == "":
+                continue
+            try:
+                totals[h] += float(raw)
+            except ValueError:
+                print("No number detected in " + h + " .For row no = " + str(r + 1))
+    return totals, patient_count, missing
+
+
 def sheet_color_coder(sheet, workbook, path, filename):
     """Color-code status cells and save the workbook to path+filename."""
     rows = sheet.max_row
@@ -275,10 +331,218 @@ class CozevaHCCV28Page(BasePage):
     def __init__(self, driver, settings: HCCSettings | None = None):
         super().__init__(driver)
         self.settings = settings or HCCSettings()
+        self._config_assists = None  # Set by run_hcc_v28_validation for retry heartbeats
+
+    # ------------------------------------------------------------------
+    # Slow page / tab handling: wait up to load_timeout, re-hit, then give up
+    # ------------------------------------------------------------------
+    def _preloader_gone(self) -> bool:
+        """True when no ajax preloader is displayed."""
+        return not any(e.is_displayed() for e in self.driver.find_elements(*self.PRELOADER))
+
+    def _present(self, by, value) -> bool:
+        return len(self.driver.find_elements(by, value)) > 0
+
+    def _wait_ready(self, ready, timeout: float) -> bool:
+        """Poll ready() every 2s; any exception inside ready() counts as 'not yet'."""
+        end = time.time() + timeout
+        while True:
+            try:
+                if ready():
+                    return True
+            except Exception:
+                pass
+            if time.time() >= end:
+                return False
+            time.sleep(2)
+
+    def _load_with_retry(self, action, ready, desc: str, *, retry_action=None) -> bool:
+        """
+        Run action(), wait up to settings.load_timeout for ready(). If not ready, run
+        retry_action (or action) again; up to settings.load_attempts total hits.
+        Returns True when loaded, False when every attempt timed out (caller logs and continues).
+        """
+        attempts = self.settings.load_attempts
+        timeout = self.settings.load_timeout
+        for attempt in range(1, attempts + 1):
+            step = action if attempt == 1 or retry_action is None else retry_action
+            try:
+                step()
+            except TimeoutException:
+                # driver.get hit PAGE_LOAD_TIMEOUT; the page is still loading, keep waiting
+                print(f"[HCC][load] {desc}: page load still in progress (attempt {attempt}/{attempts})")
+            except Exception as e:
+                print(f"[HCC][load] {desc}: navigation error on attempt {attempt}/{attempts}: {e}")
+            if self._wait_ready(ready, timeout):
+                if attempt > 1:
+                    print(f"[HCC][load] {desc}: loaded on attempt {attempt}/{attempts}")
+                return True
+            if attempt < attempts:
+                msg = f"{desc} not loaded after {timeout}s (attempt {attempt}/{attempts}); hitting again"
+            else:
+                msg = f"{desc} not loaded after {attempts} attempt(s) of {timeout}s; continuing"
+            print("[HCC][retry] " + msg)
+            if self._config_assists:
+                try:
+                    self._config_assists.add_log_heartbeat(msg, driver=self.driver, status="IN_PROGRESS")
+                except Exception:
+                    pass
+        return False
+
+    # Support-context tab list tables (container must be displayed once the tab has loaded)
+    SUPPORT_TAB_TABLES = {
+        "Practices": "metric-support-prac-ls",
+        "Providers": "metric-support-prov-ls",
+        "Patients": "metric-support-pat-ls",
+    }
+
+    def _support_tabs(self):
+        return self.driver.find_element(By.ID, "qt-mt-support-ls").find_elements(By.TAG_NAME, "li")
+
+    def _click_support_tab(self, index: int) -> None:
+        self._support_tabs()[index].click()
+
+    def _reopen_and_click_support_tab(self, page_url: str, index: int) -> None:
+        """Re-hit the support page URL (fresh request), wait for the tab bar, then click the tab again."""
+        try:
+            self.driver.get(page_url)
+        except TimeoutException:
+            pass  # PAGE_LOAD_TIMEOUT; keep waiting for the tab bar below
+        self._wait_ready(
+            lambda: self._preloader_gone() and len(self._support_tabs()) > index,
+            self.settings.load_timeout,
+        )
+        self._click_support_tab(index)
+
+    def _support_tab_ready(self, expected_label: str) -> bool:
+        """Tab loaded = preloader gone, the clicked tab is active, and its list table is displayed."""
+        if not self._preloader_gone():
+            return False
+        active = " ".join(self.driver.find_element(By.XPATH, "//*[@class='handler active']").text.split())
+        if not active:
+            return False
+        if expected_label and expected_label not in active and active not in expected_label:
+            return False
+        table_id = self.SUPPORT_TAB_TABLES.get(active)
+        if table_id:
+            tables = self.driver.find_elements(By.ID, table_id)
+            return bool(tables) and tables[0].is_displayed()
+        return True
+
+    def _mspl_tabs(self):
+        return self.driver.find_element(By.XPATH, "//*[@class='tabs']").find_elements(By.TAG_NAME, "li")
+
+    def _load_mspl_tab(self, index: int, mspl_url: str, desc: str) -> bool:
+        """Provider MSPL tab (Performance / Network): click; if stuck, re-open the MSPL and click again."""
+
+        def reopen_and_click():
+            try:
+                self.driver.get(mspl_url)
+            except TimeoutException:
+                pass
+            self._wait_ready(
+                lambda: self._preloader_gone() and len(self._mspl_tabs()) > index,
+                self.settings.load_timeout,
+            )
+            self._mspl_tabs()[index].click()
+            time.sleep(1.5)
+
+        def click():
+            self._mspl_tabs()[index].click()
+            time.sleep(1.5)  # Give the preloader time to appear before "preloader gone" counts as loaded
+
+        # Ready = preloader gone only: a missing chart is a validation result, not a load failure
+        return self._load_with_retry(
+            action=click,
+            retry_action=reopen_and_click,
+            ready=self._preloader_gone,
+            desc=desc,
+        )
+
+    def _load_failed_text(self, what: str) -> str:
+        s = self.settings
+        return f"Issue: {what} did not load after {s.load_attempts} attempt(s) of {s.load_timeout}s"
 
     def _lane_download_dir(self) -> str:
         """Lane download folder used by Chrome prefs / Helpers.fetch_downloaded_file."""
         return str(Config.RTVS_DOWNLOADS_DIR / (self.settings.lane_id or ""))
+
+    def _switch_to_new_window(self, existing_handles, timeout: float = 15) -> str:
+        """Wait for a window not in existing_handles to open, switch to it, return its handle."""
+        WebDriverWait(self.driver, timeout).until(
+            lambda d: len(set(d.window_handles) - set(existing_handles)) > 0
+        )
+        new_handle = (set(self.driver.window_handles) - set(existing_handles)).pop()
+        self.driver.switch_to.window(new_handle)
+        return new_handle
+
+    @staticmethod
+    def _element_text(element) -> str:
+        """Visible text, falling back to textContent (Selenium .text is '' for hidden/off-screen cells)."""
+        raw = (element.text or "").strip()
+        if not raw:
+            raw = (element.get_attribute("textContent") or "").strip()
+        return raw
+
+    def _option_text(self, element) -> str:
+        """Filter option label (LOB / year), readable even when scrolled out of its dropdown."""
+        try:
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'nearest'});", element)
+        except Exception:
+            pass
+        return " ".join(self._element_text(element).split())
+
+    def _open_registry_filter(self):
+        """Open the registry filter panel and return the LOB option elements once visible."""
+        self.driver.find_element(By.XPATH, "//*[@id='qt-filter-label']").click()
+        try:
+            WebDriverWait(self.driver, 15).until(EC.visibility_of_element_located((By.ID, "filter-lob")))
+        except TimeoutException:
+            print("[HCC] LOB filter not visible after 15s; continuing (labels read via textContent)")
+        return self.driver.find_element(By.XPATH, "//*[@id='filter-lob']").find_elements(By.TAG_NAME, "li")
+
+    @staticmethod
+    def _lob_label_from_url(url: str) -> str:
+        """Fallback LOB label from the registry URL's plan_type param (never blank)."""
+        plan_type = parse_qs(urlparse(url).query).get("plan_type", [""])[0]
+        return f"plan_type={plan_type}" if plan_type else "Unknown LOB"
+
+    def _wait_for_text(self, element, timeout: float = 10) -> str:
+        """Poll until the element has non-empty text (values often fill in after the page loads)."""
+        end = time.time() + timeout
+        raw = self._element_text(element)
+        while not raw and time.time() < end:
+            time.sleep(0.5)
+            raw = self._element_text(element)
+        return raw
+
+    @staticmethod
+    def _to_score(raw: str, label: str) -> float:
+        """Parse a score like '1.049' or '/ 1.609'; raise ValueError naming the field if it isn't numeric."""
+        cleaned = raw.replace("/", "").replace(",", "").strip()
+        try:
+            return float(cleaned)
+        except ValueError:
+            raise ValueError(f"{label} has no numeric value (got '{raw}')") from None
+
+    def _read_score(self, element, label: str, timeout: float = 10) -> float:
+        """Wait for an element's text and parse it as a score."""
+        return self._to_score(self._wait_for_text(element, timeout), label)
+
+    def _close_extra_windows(self, main_handle: str) -> None:
+        """Close every window except main_handle and switch focus back to it."""
+        for handle in list(self.driver.window_handles):
+            if handle == main_handle:
+                continue
+            try:
+                self.driver.switch_to.window(handle)
+                self.driver.close()
+            except Exception as e:
+                print(f"[HCC] Could not close window {handle}: {e}")
+        try:
+            self.driver.switch_to.window(main_handle)
+        except Exception as e:
+            print(f"[HCC] Could not return to main window: {e}")
 
     def _export_all_to_csv(self, bulk_locator, *, wait_seconds: float = 10) -> str | None:
         """
@@ -305,7 +569,8 @@ class CozevaHCCV28Page(BasePage):
         coded_hcc_comment = potential_hcc_comment = "Unexecuted"  # Defaults
         patient_url = "-"  # Placeholder until patient opens
         pat_count = patient_count  # How many patients to sample
-        WebDriverWait(self.driver, 6000).until(  # Wait for MSPL table body
+        main_handle = self.driver.current_window_handle  # MSPL window; patient tabs open beside it
+        WebDriverWait(self.driver, self.settings.load_timeout).until(  # Wait for MSPL table body (was 6000s)
             EC.presence_of_element_located((By.XPATH, "//*[@id='quality_registry_list']/tbody"))
         )
         try:
@@ -329,7 +594,7 @@ class CozevaHCCV28Page(BasePage):
                 pat_count = pat_count - 1  # Decrement remaining samples
                 selected_patient = table[random.randint(0, len(table) - 1)]  # Random row
                 self.driver.execute_script("arguments[0].scrollIntoView();", selected_patient)  # Bring into view
-                if selected_patient.find_element(By.CLASS_NAME, "risk_score_gap ").text == "NA":
+                if self._element_text(selected_patient.find_element(By.CLASS_NAME, "risk_score_gap ")) == "NA":
                     patient_url = selected_patient.find_element(By.TAG_NAME, "a").get_attribute("href")
                     ws.append([
                         name, LOB_Name, Measure,
@@ -337,38 +602,58 @@ class CozevaHCCV28Page(BasePage):
                         "MSPL HCC value is NA so no risk score should not be present", patient_url,
                     ])
                     continue  # Try another patient
-                mspl_actual_raf = float(selected_patient.find_element(By.CLASS_NAME, "actual_raf ").text)
-                mspl_clinical_raf = float(selected_patient.find_element(By.CLASS_NAME, "clinical_raf ").text)
-                mspl_potential_raf = float(selected_patient.find_element(By.CLASS_NAME, "potential_raf ").text)
+                # MSPL cells are already rendered; short wait only
+                mspl_actual_raf = self._read_score(
+                    selected_patient.find_element(By.CLASS_NAME, "actual_raf "), "MSPL Coded RAF (actual_raf)", timeout=2
+                )
+                mspl_clinical_raf = self._read_score(
+                    selected_patient.find_element(By.CLASS_NAME, "clinical_raf "), "MSPL Coded Clinical RAF (clinical_raf)", timeout=2
+                )
+                mspl_potential_raf = self._read_score(
+                    selected_patient.find_element(By.CLASS_NAME, "potential_raf "), "MSPL Potential RAF (potential_raf)", timeout=2
+                )
                 demographic_calculated = round(mspl_actual_raf - mspl_clinical_raf, 3)  # Demo = actual - clinical
                 potential_hcc_calculated = round(mspl_potential_raf - demographic_calculated, 3)  # Pot HCC
                 time.sleep(1)
                 patient_link = selected_patient.find_element(By.TAG_NAME, "a")  # Patient hyperlink
+                patient_href = patient_link.get_attribute("href")  # For re-hitting a slow dashboard
+                handles_before = list(self.driver.window_handles)
                 self.driver.execute_script("arguments[0].click();", patient_link)  # Open dashboard tab
-                time.sleep(1)
-                self.driver.switch_to.window(self.driver.window_handles[1])  # Focus new tab
-                self.ajax_preloader_wait()
-                WebDriverWait(self.driver, 6000).until(
-                    EC.presence_of_element_located((By.CLASS_NAME, "patient_header_wrapper"))
+                self._switch_to_new_window(handles_before)  # Focus the tab this click opened
+                dashboard_loaded = self._load_with_retry(
+                    action=lambda: None,  # Already opened by the click above
+                    retry_action=lambda: self.driver.get(patient_href),
+                    ready=lambda: self._preloader_gone() and self._present(By.CLASS_NAME, "patient_header_wrapper"),
+                    desc=f"Patient dashboard ({Measure} / {LOB_Name})",
                 )
+                if not dashboard_loaded:
+                    ws.append([
+                        name, LOB_Name, Measure,
+                        "Unexecuted", "Unexecuted", "Unexecuted", "Unexecuted", "Unexecuted",
+                        self._load_failed_text("Patient dashboard"), patient_href,
+                    ])
+                    sheet_color_coder(ws, wb, report_path, report_filename)
+                    self._close_extra_windows(main_handle)  # Back to MSPL, try the next patient
+                    continue
                 patient_url = self.driver.current_url  # Capture dashboard URL for report
                 print("Patient Dashboard URL: " + self.driver.current_url)
-                score = self.driver.find_element(By.XPATH, "//*[@data-tooltip='Demographic RAF']").text
-                if " -" not in score:  # Non-null demographic ribbon
-                    dashboard_demographic = float(
-                        self.driver.find_element(By.XPATH, "//*[@data-tooltip='Demographic RAF']").text
+                # Ribbon values can fill in after the header appears: wait for text before parsing
+                score = self._wait_for_text(
+                    self.driver.find_element(By.XPATH, "//*[@data-tooltip='Demographic RAF']"), timeout=15
+                )
+                if score not in ("", "-", "NA") and " -" not in score:  # Non-null demographic ribbon
+                    dashboard_demographic = self._to_score(score, "Dashboard Demographic RAF")
+                    dashboard_actual_raf = self._read_score(
+                        self.driver.find_element(By.XPATH, "//*[@data-tooltip='Actual RAF']"), "Dashboard Actual RAF"
                     )
-                    dashboard_actual_raf = float(
-                        self.driver.find_element(By.XPATH, "//*[@data-tooltip='Actual RAF']").text
+                    dashboard_potential_raf = self._read_score(
+                        self.driver.find_element(By.XPATH, "//*[@data-tooltip='Potential RAF']"), "Dashboard Potential RAF"
                     )
-                    dashboard_potential_raf = float(
-                        self.driver.find_element(By.XPATH, "//*[@data-tooltip='Potential RAF']").text.replace("/ ", "")
+                    dashboard_coded_hcc = self._read_score(
+                        self.driver.find_element(By.XPATH, "//*[@data-tooltip='Coded HCC']"), "Dashboard Coded HCC"
                     )
-                    dashboard_coded_hcc = float(
-                        self.driver.find_element(By.XPATH, "//*[@data-tooltip='Coded HCC']").text
-                    )
-                    dashboard_potential_hcc = float(
-                        self.driver.find_element(By.XPATH, "//*[@data-tooltip='Potential HCC']").text.replace("/ ", "")
+                    dashboard_potential_hcc = self._read_score(
+                        self.driver.find_element(By.XPATH, "//*[@data-tooltip='Potential HCC']"), "Dashboard Potential HCC"
                     )
                     demographic_comment = pass_fail(values_match(demographic_calculated, dashboard_demographic, tolerance=self.settings.float_tolerance))
                     actual_raf_comment = pass_fail(values_match(mspl_actual_raf, dashboard_actual_raf, tolerance=self.settings.float_tolerance))
@@ -406,21 +691,23 @@ class CozevaHCCV28Page(BasePage):
                         "Skipped because NULL HCC value", patient_url,
                     ])
                 sheet_color_coder(ws, wb, report_path, report_filename)
-                self.driver.close()  # Close patient tab
-                self.driver.switch_to.window(self.driver.window_handles[0])  # Back to MSPL
+                self._close_extra_windows(main_handle)  # Close patient tab, back to MSPL
                 time.sleep(2)
                 table = (  # Refresh row list after returning
                     self.driver.find_element(By.ID, "quality_registry_list")
                     .find_element(By.TAG_NAME, "tbody")
                     .find_elements(By.TAG_NAME, "tr")
                 )
-        except SELENIUM_EXC as e:
+        except (*SELENIUM_EXC, ValueError, IndexError) as e:  # ValueError: non-numeric score text
             print(e)
             ws.append([
                 name, LOB_Name, Measure,
                 actual_raf_comment, potential_raf_comment, coded_hcc_comment,
                 potential_hcc_comment, demographic_comment, "Error encountered: " + str(e), patient_url,
             ])
+        finally:
+            # Never leave a patient tab open or focused, whatever failed above
+            self._close_extra_windows(main_handle)
 
     def validate_provider_mspl(self, ws, wb, LOB_Name, Measure, report_path, report_filename):
         """Validate provider MSPL domain, performance, network chart, and export scores."""
@@ -442,8 +729,8 @@ class CozevaHCCV28Page(BasePage):
         mspl_link = self.driver.current_url  # Fallback if network tab errors
         path = self._export_all_to_csv(self.EXPORT_BULK_MSPL, wait_seconds=10)
         try:
-            self.driver.find_element(By.XPATH, "//*[@class='tabs']").find_elements(By.TAG_NAME, "li")[1].click()
-            self.ajax_preloader_wait()
+            if not self._load_mspl_tab(1, mspl_link, f"Provider MSPL Performance tab ({Measure} / {LOB_Name})"):
+                raise TimeoutException(self._load_failed_text("Performance tab"))
             Performance_percentage_UI = self.driver.find_element(By.XPATH, "//*[@class='performance_value']").text.replace("%", "")
             Performance_num_UI = self.driver.find_element(By.XPATH, "//*[@class='numerator']").text.replace("Numerator: ", "")
             Performance_denum_UI = self.driver.find_element(By.XPATH, "//*[@class='denominator']").text.replace("Denominator: ", "")
@@ -459,18 +746,25 @@ class CozevaHCCV28Page(BasePage):
                 abs(float(Performance_percentage_UI) - float(Performance_percentage_calculated))
                 < self.settings.perf_tolerance
             )
-        except SELENIUM_EXC:
-            Performance_comment = "The Performance tab is not clickable"
+        except SELENIUM_EXC as e:
+            msg = getattr(e, "msg", "") or ""
+            Performance_comment = msg if msg.startswith("Issue:") else "The Performance tab is not clickable"
+        except (ValueError, ZeroDivisionError) as e:  # Non-numeric or zero denominator on the tab
+            Performance_comment = "Issue: Performance tab values not usable: " + str(e)
         try:
-            self.driver.find_element(By.XPATH, "//*[@class='tabs']").find_elements(By.TAG_NAME, "li")[2].click()
-            self.ajax_preloader_wait()
+            if not self._load_mspl_tab(2, mspl_link, f"Provider MSPL Network tab ({Measure} / {LOB_Name})"):
+                raise TimeoutException(self._load_failed_text("Network tab"))
             # FIX: EC.presence_of_element_located returns a callable (always truthy); check DOM instead
             chart_present = len(self.driver.find_elements(By.XPATH, "//*[@id='network_comparison_chart']")) > 0
             Network_comment = pass_fail(chart_present)
         except SELENIUM_EXC as e:
-            Network_comment = "Encountered error: " + str(e)
+            msg = getattr(e, "msg", "") or ""
+            Network_comment = msg if msg.startswith("Issue:") else "Encountered error: " + str(e)
             traceback.print_exc()
-            self.driver.get(mspl_link)
+            try:
+                self.driver.get(mspl_link)
+            except TimeoutException:
+                pass
             self.ajax_preloader_wait()
         if path is None:
             ws.append([
@@ -487,9 +781,41 @@ class CozevaHCCV28Page(BasePage):
         print("Total Potential Score: " + str(result[4]))
         print("Total Coded Score: " + str(result[5]))
         print("Total Patient Count: " + str(result[6]))
+        raf_totals = raf_patients = raf_missing = None
+        if search_var in RAF_SCORE_MEASURES:  # Read exact HCC Gap / Potential RAF columns before delete
+            raf_totals, raf_patients, raf_missing = sum_export_columns(
+                path, [RAF_EXPORT_NUM_HEADER, RAF_EXPORT_DEN_HEADER]
+            )
+            print("Total " + RAF_EXPORT_NUM_HEADER + ": " + str(raf_totals[RAF_EXPORT_NUM_HEADER]))
+            print("Total " + RAF_EXPORT_DEN_HEADER + ": " + str(raf_totals[RAF_EXPORT_DEN_HEADER]))
+            print("RAF export patient count: " + str(raf_patients))
         Helpers.delete_file(path)
         tol = self.settings.float_tolerance
-        if search_var in SCORE_MEASURES:  # RAF / HCC score measures
+        if search_var in RAF_SCORE_MEASURES:  # RAF score: avg HCC Gap / avg Potential RAF
+            ui_num = round(float(DataToBeValidated_num), 3)
+            ui_den = round(float(DataToBeValidated_denum), 3)
+            if raf_missing or raf_patients == 0:
+                problems = []
+                if raf_missing:
+                    problems.append("missing export column(s): " + ", ".join(raf_missing))
+                if raf_patients == 0:
+                    problems.append("no patients in export")
+                comments = (
+                    "MSPL (UI): " + str(ui_num) + "/" + str(ui_den)
+                    + " || Issue: " + "; ".join(problems)
+                )
+                status = "Failed"
+            else:
+                num = round(raf_totals[RAF_EXPORT_NUM_HEADER] / raf_patients, 3)
+                denum = round(raf_totals[RAF_EXPORT_DEN_HEADER] / raf_patients, 3)
+                comments = (
+                    "MSPL (UI): " + str(ui_num) + "/" + str(ui_den)
+                    + " || MSPL (Export): " + str(num) + "/" + str(denum)
+                    + " (avg " + RAF_EXPORT_NUM_HEADER + " / avg " + RAF_EXPORT_DEN_HEADER
+                    + ", " + str(raf_patients) + " patients)"
+                )
+                status = pass_fail(abs(ui_num - num) < tol and abs(ui_den - denum) < tol)
+        elif search_var in SCORE_MEASURES:  # HCC score measures
             DataToBeValidated_num = round(float(DataToBeValidated_denum) - float(DataToBeValidated_num), 3)
             DataToBeValidated_denum = round(float(DataToBeValidated_denum), 3)
             num = round(float(result[3] / result[6]), 3)  # Avg clinical from export
@@ -537,9 +863,12 @@ class CozevaHCCV28Page(BasePage):
             try:
                 Measure_Specific_url = self.driver.find_element(By.XPATH, "//*[@id=" + str(i) + "]//a").get_attribute("href")
                 Measure = self.driver.find_element(By.XPATH, "//*[@id=" + str(i) + "]//*[@class='met-name top']").text
+                # Nearest group header (li.group_names) preceding this measure's <li>
                 Domain_name_registry = self.driver.find_element(
-                    By.XPATH, "//*[@id=" + str(i) + "]/..//*[@class='group-name-wrapper']"
-                ).text
+                    By.XPATH,
+                    "//li[@id='" + str(i) + "']/preceding-sibling::li[contains(@class,'group_names')][1]"
+                    "//div[@class='group-name-wrapper']"
+                ).get_attribute("textContent").strip()
                 Measure = Domain_name_registry + " | " + Measure  # Domain | Measure
                 URL_name_list.append(Measure_Specific_url)  # URL
                 URL_name_list.append(Measure)  # Display name
@@ -551,16 +880,27 @@ class CozevaHCCV28Page(BasePage):
     def navigate_support_tabs(self, Tabs, ws, wb, measure, LOB, num_den_list, provider_count, id_list, report_path, report_filename):
         """Walk Practices/Providers/Patients/Performance tabs; collect practice & provider links."""
         name = self.driver.find_element(By.XPATH, "//span[@class='specific_most']").text  # Context name
-        Tabs = self.driver.find_element(By.XPATH, "//*[@id='qt-mt-support-ls']").find_elements(By.TAG_NAME, "li")
+        page_url = self.driver.current_url  # Re-hit this URL when a tab is stuck loading
+        Tabs = self._support_tabs()
+        tab_labels = [self._option_text(t) for t in Tabs]  # Read up front; retries re-render the page
         practice_link = ""  # First practice drill-down URL
         provider_link = []  # Sampled provider URLs
         pro_count = provider_count  # How many providers to sample
         for i in range(0, len(Tabs) - 1):  # Skip last (usually unused) tab
             comments = ""
+            label = tab_labels[i] or f"Tab {i + 1}"
             try:
-                Tabs[i].click()
-                self.ajax_preloader_wait()
-                WebDriverWait(self.driver, 300).until(EC.presence_of_element_located((By.CLASS_NAME, "tab")))
+                loaded = self._load_with_retry(
+                    action=lambda i=i: self._click_support_tab(i),
+                    retry_action=lambda i=i: self._reopen_and_click_support_tab(page_url, i),
+                    ready=lambda lbl=tab_labels[i]: self._support_tab_ready(lbl),
+                    desc=f"{label} tab ({measure} / {LOB})",
+                )
+                if not loaded:
+                    ws.append([
+                        name, LOB, measure, self._load_failed_text(f"{label} tab"), "NA", self.driver.current_url,
+                    ])
+                    continue  # Move on to the next tab
                 field = self.driver.find_element(By.XPATH, "//*[@class='handler active']").text  # Active tab label
                 print(field)
                 if field == "Practices":
@@ -993,6 +1333,7 @@ class CozevaHCCV28Page(BasePage):
         Returns path to the generated Excel report.
         """
         settings = self.settings
+        self._config_assists = config_assists  # Retry heartbeats from _load_with_retry
         os.makedirs(settings.csv_download_dir, exist_ok=True)
         os.makedirs(settings.report_dir, exist_ok=True)
 
@@ -1026,12 +1367,33 @@ class CozevaHCCV28Page(BasePage):
                 status="STARTED",
             )
 
-        self.driver.find_element(By.XPATH, "//*[@id='qt-filter-label']").click()
+        LOB_list = self._open_registry_filter()
         Quarter_list = self.driver.find_element(By.XPATH, "//*[@id='filter-quarter']").find_elements(By.TAG_NAME, "li")
+        available_years = []
+        year_selected = False
         for quarter in Quarter_list:
-            if quarter.text == settings.year:
+            year_text = self._option_text(quarter)  # .text is '' for options scrolled out of view
+            available_years.append(year_text)
+            if year_text == settings.year:
                 quarter.click()
+                year_selected = True
                 break
+        if not year_selected:
+            # Don't silently validate the registry's default year under the selected year's name
+            msg = (
+                f"Year {settings.year} is not available in the registry year filter for "
+                f"{customer_name}; available: {[y for y in available_years if y]}"
+            )
+            print("[HCC] " + msg)
+            if config_assists:
+                config_assists.add_log_test_case(
+                    message=f"Registry year filter: {settings.year}",
+                    test_case_id="HCC_V28_00",
+                    status="FAILED",
+                    driver=self.driver,
+                    comment=msg,
+                )
+            raise HCCYearNotAvailable(msg)
 
         LOB_list = self.driver.find_element(By.XPATH, "//*[@id='filter-lob']").find_elements(By.TAG_NAME, "li")
         URL_name_registry_list = []
@@ -1042,7 +1404,7 @@ class CozevaHCCV28Page(BasePage):
 
         for i in range(0, len(LOB_list)):
             flag += 1
-            LOB_Name = LOB_list[i].text
+            LOB_Name = self._option_text(LOB_list[i])  # .text is '' for options scrolled out of view
             print("LOB Name for " + settings.year + ": " + LOB_Name)
             try:
                 if selected_LOB != "":
@@ -1059,6 +1421,9 @@ class CozevaHCCV28Page(BasePage):
             if self.driver.find_element(By.XPATH, "//*[@id='conti_enroll']").is_selected():
                 self.driver.find_element(By.XPATH, "//*[@class='cont_disc_toggle']").click()
             print("Current support registry URL: " + self.driver.current_url)
+            if not LOB_Name:  # Safety net: never write report rows with a blank LOB
+                LOB_Name = self._lob_label_from_url(self.driver.current_url)
+                print("[HCC] LOB label was blank; using " + LOB_Name)
             if config_assists:
                 config_assists.add_log_heartbeat(
                     f"Collecting selected measures on Support Registry for LOB: {LOB_Name}",
@@ -1072,10 +1437,8 @@ class CozevaHCCV28Page(BasePage):
                 num_den_value_list,
                 customer_name,
             )
-            while flag < len(LOB_list):
-                self.driver.find_element(By.XPATH, "//*[@id='qt-filter-label']").click()
-                LOB_list = self.driver.find_element(By.XPATH, "//*[@id='filter-lob']").find_elements(By.TAG_NAME, "li")
-                break
+            if flag < len(LOB_list):  # Reopen filter for the next LOB; wait until options are visible
+                LOB_list = self._open_registry_filter()
             print(URL_name_registry_list)
             print(num_den_value_list)
 
@@ -1104,10 +1467,29 @@ class CozevaHCCV28Page(BasePage):
                     driver=self.driver,
                     status="IN_PROGRESS",
                 )
-            self.driver.get(url)
-            self.ajax_preloader_wait("Open measure MSPL: " + measure)
-            time.sleep(3)
             ws = wb[sheet_name]
+            mspl_loaded = self._load_with_retry(
+                action=lambda u=url: self.driver.get(u),
+                ready=lambda: (
+                    self._preloader_gone()
+                    and self._present(By.ID, "qt-mt-support-ls")
+                    and self._present(By.XPATH, "//*[contains(@class, 'metric_specific_patient_list_title')]")
+                ),
+                desc=f"Measure MSPL page ({measure} / {LOB})",
+            )
+            if not mspl_loaded:  # Log and move on to the next measure instead of crashing the run
+                ws.append([customer_name, LOB, measure, self._load_failed_text("Measure MSPL page"), "NA", url])
+                sheet_color_coder(ws, wb, path1, filename)
+                if config_assists:
+                    config_assists.add_log_test_case(
+                        message=f"Support Registry MSPL open: {measure} / {LOB}",
+                        test_case_id="HCC_V28_01",
+                        status="FAILED",
+                        driver=self.driver,
+                        comment=self._load_failed_text("Measure MSPL page"),
+                    )
+                continue
+            time.sleep(3)
             MSPL_name = self.driver.find_element(
                 By.XPATH, "//*[@class='ch metric_specific_patient_list_title valign-wrapper']"
             ).text
@@ -1136,9 +1518,7 @@ class CozevaHCCV28Page(BasePage):
                     driver=self.driver,
                     comment=comment,
                 )
-            WebDriverWait(self.driver, 300).until(EC.presence_of_element_located((By.ID, "qt-mt-support-ls")))
-            WebDriverWait(self.driver, 300).until(EC.presence_of_element_located((By.CLASS_NAME, "tab")))
-            Tabs = self.driver.find_element(By.ID, "qt-mt-support-ls").find_elements(By.TAG_NAME, "li")
+            Tabs = self._support_tabs()
             practice_link, provider_link_supports = self.navigate_support_tabs(
                 Tabs,
                 ws,
@@ -1152,6 +1532,7 @@ class CozevaHCCV28Page(BasePage):
                 filename,
             )
             sheet_color_coder(ws, wb, path1, filename)
+            # ---- Practice Registry: a failure here no longer skips the provider MSPLs ----
             ws = wb["Practice Registry"]
             try:
                 if config_assists:
@@ -1160,42 +1541,100 @@ class CozevaHCCV28Page(BasePage):
                         driver=self.driver,
                         status="IN_PROGRESS",
                     )
-                self.driver.get(practice_link)
-                self.ajax_preloader_wait("Open practice registry")
-                WebDriverWait(self.driver, 300).until(
-                    EC.presence_of_element_located((By.XPATH, "//*[@data-target='qt-reg-nav-filters']"))
+                if not practice_link:
+                    raise RuntimeError("No practice link found on the support Practices tab")
+                registry_ready = lambda: (
+                    self._preloader_gone()
+                    and self._present(By.XPATH, "//*[@data-target='qt-reg-nav-filters']")
                 )
-                search_var = measure.split(" | ")[1]
-                print(search_var)
-                time.sleep(2)
-                self.driver.find_element(
-                    By.XPATH,
-                    "//*[contains(@class, 'met-name top') and contains(text(), '"
-                    + search_var
-                    + "')] /.. /.. /.. /..",
-                ).click()
-                self.ajax_preloader_wait("Practice measure click")
-                Tabs = self.driver.find_element(By.ID, "qt-mt-support-ls").find_elements(By.TAG_NAME, "li")
-                self.navigate_support_tabs(
-                    Tabs,
-                    ws,
-                    wb,
-                    measure,
-                    LOB,
-                    num_den_prac_list,
-                    provider_count,
-                    id_list,
-                    path1,
-                    filename,
+                practice_loaded = self._load_with_retry(
+                    action=lambda: self.driver.get(practice_link),
+                    ready=registry_ready,
+                    desc=f"Practice Registry ({measure} / {LOB})",
                 )
+                if not practice_loaded:
+                    ws.append([customer_name, LOB, measure, self._load_failed_text("Practice Registry"), "NA", practice_link])
+                else:
+                    search_var = measure.split(" | ")[1]
+                    print(search_var)
+                    time.sleep(2)
+                    # Exact match: "RAF Score" must not hit "Rx RAF Score" (same for HCC Score)
+                    measure_xpath = (
+                        "//*[contains(@class, 'met-name top') and normalize-space(.)='"
+                        + search_var
+                        + "'] /.. /.. /.. /.."
+                    )
+
+                    def reopen_practice_and_click():
+                        try:
+                            self.driver.get(practice_link)
+                        except TimeoutException:
+                            pass
+                        self._wait_ready(registry_ready, self.settings.load_timeout)
+                        self.driver.find_element(By.XPATH, measure_xpath).click()
+
+                    measure_loaded = self._load_with_retry(
+                        action=lambda: self.driver.find_element(By.XPATH, measure_xpath).click(),
+                        retry_action=reopen_practice_and_click,
+                        ready=lambda: self._preloader_gone() and self._present(By.ID, "qt-mt-support-ls"),
+                        desc=f"Practice measure page ({measure} / {LOB})",
+                    )
+                    if not measure_loaded:
+                        ws.append([
+                            customer_name, LOB, measure, self._load_failed_text("Practice measure page"),
+                            "NA", self.driver.current_url,
+                        ])
+                    else:
+                        self.navigate_support_tabs(
+                            self._support_tabs(),
+                            ws,
+                            wb,
+                            measure,
+                            LOB,
+                            num_den_prac_list,
+                            provider_count,
+                            id_list,
+                            path1,
+                            filename,
+                        )
                 sheet_color_coder(ws, wb, path1, filename)
-                print("Provider links")
-                print(provider_link_supports)
-                total_providers = len(provider_link_supports)
-                for provider_idx, provider_link_support in enumerate(provider_link_supports, start=1):
-                    self.driver.get(provider_link_support)
-                    self.ajax_preloader_wait("Open provider MSPL")
-                    ws = wb["Provider MSPL"]
+            except Exception as e:
+                print(e)
+                traceback.print_exc()
+                ws.append([customer_name, LOB, measure, "Issue: Blank MSPL encountered", str(e) or "NA", self.driver.current_url])
+                sheet_color_coder(ws, wb, path1, filename)
+                if config_assists:
+                    config_assists.add_log_test_case(
+                        message=f"Practice Registry walk failed: {measure} / {LOB}",
+                        test_case_id="HCC_V28_02",
+                        status="FAILED",
+                        driver=self.driver,
+                        comment=str(e),
+                    )
+
+            # ---- Provider MSPLs: each provider is independent ----
+            print("Provider links")
+            print(provider_link_supports)
+            total_providers = len(provider_link_supports)
+            for provider_idx, provider_link_support in enumerate(provider_link_supports, start=1):
+                ws = wb["Provider MSPL"]
+                try:
+                    provider_loaded = self._load_with_retry(
+                        action=lambda u=provider_link_support: self.driver.get(u),
+                        ready=lambda: (
+                            self._preloader_gone()
+                            and self._present(By.XPATH, "//*[contains(@class, 'metric_specific_patient_list_title')]")
+                            and self._present(By.ID, "quality_registry_list")
+                        ),
+                        desc=f"Provider MSPL {provider_idx}/{total_providers} ({measure} / {LOB})",
+                    )
+                    if not provider_loaded:
+                        ws.append([
+                            "-", LOB, measure, self._load_failed_text("Provider MSPL"),
+                            "NA", "NA", "NA", "NA", provider_link_support,
+                        ])
+                        sheet_color_coder(ws, wb, path1, filename)
+                        continue  # Next provider
                     if config_assists:
                         config_assists.add_log_heartbeat(
                             f"Validating Provider MSPL {provider_idx}/{total_providers} "
@@ -1222,19 +1661,23 @@ class CozevaHCCV28Page(BasePage):
                     else:
                         print("Patient Dashboard Score check skipped")
                     sheet_color_coder(ws, wb, path1, filename)
-            except Exception as e:
-                print(e)
-                traceback.print_exc()
-                ws.append([customer_name, LOB, measure, "Issue: Blank MSPL encountered", "NA", self.driver.current_url])
-                sheet_color_coder(ws, wb, path1, filename)
-                if config_assists:
-                    config_assists.add_log_test_case(
-                        message=f"Practice/Provider walk failed: {measure} / {LOB}",
-                        test_case_id="HCC_V28_02",
-                        status="FAILED",
-                        driver=self.driver,
-                        comment=str(e),
-                    )
+                except Exception as e:  # One provider failing doesn't skip the remaining providers
+                    print(e)
+                    traceback.print_exc()
+                    ws = wb["Provider MSPL"]
+                    ws.append([
+                        "-", LOB, measure, "Issue: Provider MSPL walk failed",
+                        "NA", "NA", "NA", str(e) or "NA", provider_link_support,
+                    ])
+                    sheet_color_coder(ws, wb, path1, filename)
+                    if config_assists:
+                        config_assists.add_log_test_case(
+                            message=f"Provider MSPL walk failed: {measure} / {LOB} ({provider_idx}/{total_providers})",
+                            test_case_id="HCC_V28_02",
+                            status="FAILED",
+                            driver=self.driver,
+                            comment=str(e),
+                        )
 
         if config_assists:
             config_assists.add_log_heartbeat(
