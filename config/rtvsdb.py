@@ -648,14 +648,39 @@ class RTVSDB:
         """)
         return cursor.fetchall()
 
+    @staticmethod
+    def _pid_alive(pid: int) -> bool:
+        """True if a process with this id is running (never signals or stops it)."""
+        if pid <= 0:
+            return False
+        if os.name == "nt":
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return False
+            try:
+                code = ctypes.c_ulong()
+                kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+                return code.value == 259  # STILL_ACTIVE
+            finally:
+                kernel32.CloseHandle(handle)
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+
     def claim_first_inactive_chrome_profile(self, claimed_by: str, owner_username: str | None = None) -> str | None:
         """
-        Atomically:
-          - lock for write (BEGIN IMMEDIATE)
-          - pick 1 inactive profile
+        Atomically (BEGIN IMMEDIATE, safe under many threads/processes):
+          - free profiles left "in use" by a run whose process has ended (crashed or killed runs never release them)
+          - pick a free profile: MFA valid first (is_active 0), then MFA at risk / expired (-1 / -2);
+            within each, the most recent MFA first, so a remembered device is reused and MFA is asked only once
           - set it active + stamp currently_running
-          - return profile_name
-        Safe under many threads/processes.
+          - return profile_name (None only if every profile is in use by a running process)
+        An expired profile is still a real, kept Chrome profile: MFA is done once in it and its time is refreshed,
+        instead of running in a blank temporary profile that asks for MFA every time.
         """
         cur = self.connection.cursor()
 
@@ -663,67 +688,51 @@ class RTVSDB:
             # Grab the write lock early so two workers can't claim at once
             cur.execute("BEGIN IMMEDIATE;")
 
-            # Prefer single-statement claim if SQLite supports RETURNING (SQLite >= 3.35)
-            try:
-                cur.execute(
-                    """
-                    UPDATE chrome_profiles
-                    SET is_active = 1,
-                        currently_running = ?
-                    WHERE id = (
-                        SELECT id
-                        FROM chrome_profiles
-                        WHERE is_active = 0
-                          AND (? IS NULL OR owner_username = ?)
-                        ORDER BY id ASC
-                        LIMIT 1
+            cur.execute(
+                """
+                SELECT id, currently_running FROM chrome_profiles
+                WHERE is_active = 1 AND (? IS NULL OR owner_username = ?);
+                """,
+                (owner_username, owner_username),
+            )
+            for profile_id, running in cur.fetchall():
+                pid_text = (running or "").rsplit("pid=", 1)[-1] if "pid=" in (running or "") else ""
+                if pid_text.isdigit() and not self._pid_alive(int(pid_text)) and int(pid_text) != os.getpid():
+                    cur.execute(
+                        "UPDATE chrome_profiles SET is_active = 0, currently_running = ? WHERE id = ?;",
+                        (f"Released: process {pid_text} had ended", profile_id),
                     )
-                    RETURNING profile_name;
-                    """,
-                    (claimed_by, owner_username, owner_username),
-                )
-                row = cur.fetchone()
+
+            cur.execute(
+                """
+                SELECT id, profile_name
+                FROM chrome_profiles
+                WHERE is_active IN (0, -1, -2)
+                  AND (? IS NULL OR owner_username = ?)
+                ORDER BY CASE WHEN is_active = 0 THEN 0 ELSE 1 END,
+                         last_mfa_time DESC,
+                         id ASC
+                LIMIT 1;
+                """,
+                (owner_username, owner_username),
+            )
+            row = cur.fetchone()
+            if not row:
                 self.connection.commit()
-                return row[0] if row else None
+                return None
 
-            except sqlite3.OperationalError:
-                # Fallback for older SQLite without RETURNING:
-                cur.execute(
-                    """
-                    SELECT id, profile_name
-                    FROM chrome_profiles
-                    WHERE is_active = 0
-                      AND (? IS NULL OR owner_username = ?)
-                    ORDER BY id ASC
-                    LIMIT 1;
-                    """
-                    ,
-                    (owner_username, owner_username),
-                )
-                row = cur.fetchone()
-                if not row:
-                    self.connection.commit()
-                    return None
+            profile_id, profile_name = row
+            cur.execute(
+                "UPDATE chrome_profiles SET is_active = 1, currently_running = ? WHERE id = ? AND is_active != 1;",
+                (claimed_by, profile_id),
+            )
+            # If rowcount is 0, someone else got it (should be rare with BEGIN IMMEDIATE)
+            if cur.rowcount != 1:
+                self.connection.rollback()
+                return None
 
-                profile_id, profile_name = row
-
-                cur.execute(
-                    """
-                    UPDATE chrome_profiles
-                    SET is_active = 1,
-                        currently_running = ?
-                    WHERE id = ? AND is_active = 0;
-                    """,
-                    (claimed_by, profile_id),
-                )
-
-                # If rowcount is 0, someone else got it (should be rare with BEGIN IMMEDIATE)
-                if cur.rowcount != 1:
-                    self.connection.rollback()
-                    return None
-
-                self.connection.commit()
-                return profile_name
+            self.connection.commit()
+            return profile_name
 
         except Exception:
             self.connection.rollback()
