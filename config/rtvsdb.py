@@ -13,29 +13,33 @@ def _pid_alive(pid: int) -> bool:
     """
     True if a process with this pid is running on this machine.
     Windows: OpenProcess + GetExitCodeProcess (never os.kill: signal 0 there TERMINATES the process).
+    Uses the built-in _winapi module, not ctypes: _ctypes is an extension DLL that fails to load in
+    lane subprocesses launched from the packaged app (cwd is the PyInstaller bundle folder).
     """
     if pid <= 0:
         return False
     if sys.platform == "win32":
-        import ctypes
-        from ctypes import wintypes
+        import _winapi
 
         PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-        STILL_ACTIVE = 259
         ERROR_ACCESS_DENIED = 5
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.OpenProcess.restype = wintypes.HANDLE
-        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-        if not handle:
-            # Access denied means it exists but belongs to someone else: treat as alive
-            return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+        ERROR_INVALID_PARAMETER = 87  # No process with this pid
         try:
-            code = wintypes.DWORD()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return True  # Can't tell: don't steal the profile
-            return code.value == STILL_ACTIVE
+            handle = _winapi.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        except OSError as e:
+            if e.winerror == ERROR_INVALID_PARAMETER:
+                return False
+            if e.winerror != ERROR_ACCESS_DENIED:
+                print(f"[RTVS][WARN] Could not check pid {pid} ({e}); keeping its profile claim.")
+            # Access denied means it exists but belongs to someone else: treat as alive
+            return True
+        try:
+            return _winapi.GetExitCodeProcess(handle) == _winapi.STILL_ACTIVE
+        except OSError as e:
+            print(f"[RTVS][WARN] Could not read exit code of pid {pid} ({e}); keeping its profile claim.")
+            return True  # Can't tell: don't steal the profile
         finally:
-            kernel32.CloseHandle(handle)
+            _winapi.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
