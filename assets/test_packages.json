@@ -123,6 +123,18 @@
       ]
     },
     {
+      "name": "UserSearchTestPackage",
+      "category": "REG",
+      "desc": "User search regression tests across modules (customer 5510 by default)",
+      "available_to": "ALL_BASE",
+      "test_groups": [
+        {
+          "name": "SupportUserSearch",
+          "desc": "Support user search cases"
+        }
+      ]
+    },
+    {
       "name": "ClientScoresDaily",
       "category": "DATA",
       "desc": "Desc",

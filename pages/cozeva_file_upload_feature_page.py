@@ -1,10 +1,14 @@
 import base64
 import random
 import re
+import shutil
+import tempfile
 import time
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import urlsplit
 
+from selenium.common import NoAlertPresentException, StaleElementReferenceException, TimeoutException
 from selenium.webdriver import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -110,6 +114,103 @@ class FileUploadFeaturePage(BasePage):
     # Dropdown options that are placeholders, never picked
     PLACEHOLDER_OPTION = re.compile(r"^\W*(select|choose|any|none|all|--)\b|^\W*$", re.I)
 
+    # ======================= CASE MANAGEMENT =======================
+    # Case Management list of customer 5510 (dt_filter = filter_status=55, any creator / assignee)
+    CASE_LIST_PATH = ("/case_management?category_id=4&form_type_id=2"
+                      "&session=YXBwX2lkPWNhc2VfbWFuYWdlbWVudCZjdXN0SWQ9NTUxMCZvcmdJZD01NTEwJnBVaWQ9MTUxNDE5"
+                      "JnZncElkPTU1MTAmdnBJZD01NTEw"
+                      "&dt_filter=eyItMSI6IkptWnBiSFJsY2w5emRHRjBkWE05TlRVbVkzSmxZWFJsWkY5aWVUMXVkV3hzSm1GemMybG5i"
+                      "bVZrWDNSdlBXNTFiR3c9In0=")
+    # Only types the site can preview: the preview has to be visible
+    PREVIEW_EXTENSIONS = ("pdf", "jpg", "jpeg", "png")
+
+    # Case list -> patient dashboard -> task list
+    PATIENT_LINKS = (By.CSS_SELECTOR, "a.pat_name")
+    CASE_MANAGEMENT_MENU = (By.CSS_SELECTOR, "div.header_case_management")
+    TASKS_TAB = (By.CSS_SELECTOR, "a.patient_specific_task_list_link")
+    TASK_LINKS = (By.CSS_SELECTOR, "#patient_specific_task_list tbody a[form_id]")
+    TASK_TABLE_READY = (By.CSS_SELECTOR, "#patient_specific_task_list tbody a[form_id], "
+                                         "#patient_specific_task_list td.dataTables_empty")
+    # Open task rows; Status is the 4th column
+    OPEN_TASK_LINKS = (By.XPATH, "//*[@id='patient_specific_task_list']//tbody/tr["
+                                 "translate(normalize-space(td[4]),'OPEN','open')='open']//a[@form_id]")
+
+    # Task page
+    EDIT_ICON = (By.XPATH, "//i[contains(@class,'material-icons') and contains(@class,'large') "
+                           "and normalize-space()='edit']")
+    UNLOCKED_ICON = (By.XPATH, "//i[contains(@class,'material-icons') and normalize-space()='lock_open']")
+    EDIT_OR_UNLOCKED_ICON = (By.XPATH, f"{EDIT_ICON[1]} | {UNLOCKED_ICON[1]}")
+    EDIT_CONFIRM_YES = (By.CSS_SELECTOR, "a.enc_submit_btn[data-index='confirm']")
+    MORE_ICON = (By.XPATH, "//i[contains(@class,'material-icons') and normalize-space()='more_vert']")
+    ADD_ATTACHMENT_LINK = (By.CSS_SELECTOR, "a.generic_more_link[data-modal-title='Add Attachment']")
+
+    # Add Attachment window. Everything is looked up in the window that holds Save: the task page behind it
+    # can have the same form (the file input's id ends with "--2").
+    ATTACH_SAVE_BTN = (By.CSS_SELECTOR, "button.attach_save")
+    ATTACH_WINDOW = "//button[contains(@class,'attach_save')]/ancestor::div[contains(@class,'wpc_modal')][1]"
+    ATTACH_FILE_INPUT = (By.XPATH, f"{ATTACH_WINDOW}//input[@type='file' and contains(@class,'file_upload_attachment')]")
+    ATTACHED_FIDS = (By.XPATH, f"{ATTACH_WINDOW}//input[contains(@class,'attached-fids')]")  # set once uploaded
+    # Confirmation after the trash icon, if there is one
+    DELETE_CONFIRM_YES = (By.XPATH, f"//a[contains(@class,'enc_submit_btn') and @data-index='confirm']"
+                                    f" | {DELETE_SECOND_CONFIRM[1]}")
+
+    # Attached files: paper clip -> small window with the file names -> Attachment Preview window
+    PAPER_CLIPS = (By.CSS_SELECTOR, "span.attach_wpc")  # data-content holds the names of its files
+    POPOVER_FILES = (By.CSS_SELECTOR, ".popover-content a.attachment_preview")
+    PREVIEW_TITLE = (By.XPATH, "//div[contains(@class,'modal-title') and normalize-space()='Attachment Preview']")
+    PREVIEW_AREA = (By.CSS_SELECTOR, "#modal_dialog_body_file_thumbnail_view_form .document_preview")
+
+    # ======================= SETTINGS - PROFILE PICTURE =======================
+    SETTINGS_PROFILE_PATH = ("/new_settings?show=profile&session=YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTE1MDAm"
+                             "cGF5ZXJJZD0xNTAwJm9yZ0lkPTE1MDA=")
+    PICTURE_EXTENSIONS = ("jpg", "jpeg", "png", "gif")
+    DEFAULT_PICTURE = "def_user.png"
+    PICTURE_INPUT = (By.ID, "edit-picture-upload")
+    PICTURE_SAVE_BTN = (By.ID, "edit-submit-botton")
+    PICTURE_DELETE_CHECKBOX = (By.ID, "edit-picture-delete")
+    PICTURE_DELETE_LABEL = (By.CSS_SELECTOR, "label[for='edit-picture-delete']")
+    # The picture in the profile, and in the header: an <img> once a picture is set, else the account_circle icon
+    PROFILE_PICTURE = (By.CSS_SELECTOR, "img.profile_img")
+    HEADER_PICTURE = (By.CSS_SELECTOR, "img.navbar_userimg")
+    HEADER_DEFAULT_ICON = (By.XPATH, "//i[contains(@class,'material-icons') and normalize-space()='account_circle']")
+
+    # ======================= RISK AND QUALITY POC =======================
+    # Patient dashboard (CareOps tab) of the POC patient; the same path is opened on every environment
+    POC_PATIENT_PATH = ("/patient_detail/383FBHW?patient_id=85835585&cozeva_id=383FBHW&session="
+                        "YXBwX2lkPXJlZ2lzdHJpZXMmY3VzdElkPTU1MjAmZG9jdG9yc1BlcnNvbklkPTg2MjM2NTI4JmRvY3Rvcl91aWQ9"
+                        "ODYyMTQwNjkmcGF5ZXJJZD01NTIwJnBVaWQ9MTUxNDE5JnF1YXJ0ZXI9MjAyNS0xMi0zMSZob21lPVlYQndYMmxr"
+                        "UFhKbFoybHpkSEpwWlhNbVkzVnpkRWxrUFRVMU1qQW1iM0puU1dROU5UVXlNQ1p3Vldsa1BURTFNVFF4T1NaMloz"
+                        "QkpaRDAxTlRJd0puWndTV1E5TlRVeU1B"
+                        "&tab_type=CareOps&first_load=1")
+    HCC_SECTION = (By.XPATH, "//div[contains(@class,'measure_header_text')][contains(normalize-space(.),'HCC Conditions')]")
+    # The black edit icons (the white one is "Add Diagnosis"); the first after the HCC Conditions header is used
+    _HCC_EDIT = ("i[contains(@class,'material-icons') and contains(@class,'black-text') "
+                 "and contains(@class,'tiny-small') and normalize-space()='edit']")
+    HCC_EDIT_AFTER_HEADER = (By.XPATH, f"{HCC_SECTION[1]}/following::{_HCC_EDIT}")
+    HCC_EDIT_ICONS = (By.XPATH, f"//{_HCC_EDIT}")
+    CONFIRM_DISCONFIRM = (By.XPATH, "//a[contains(@class,'pre_process_hcc') and normalize-space()='Confirm/Disconfirm']")
+    EDIT_MENU_OPTIONS = (By.XPATH, "//a[contains(@class,'pre_process_hcc') and not(contains(@class,'tooltipped'))]")
+    ADD_BOX = (By.XPATH, "//i[contains(@class,'custom_confirm') and normalize-space()='add_box']")
+    QUALITY_TAB = (By.XPATH, "//span[normalize-space(text())='Quality'][i[normalize-space()='play_arrow']]")
+    # Risk POC: the Attach Document section is on the page (the input itself is hidden)
+    RISK_FILE_INPUT = (By.CSS_SELECTOR, "input[type='file']#edit-file-upload, input[type='file'].file_upload_attachment")
+    # Quality POC: cloud_upload icon -> "Attach Document" window -> "Select from your computer" (a file input)
+    CLOUD_UPLOAD = (By.XPATH, "//div[contains(@class,'material-icons') and normalize-space()='cloud_upload']")
+    SELECT_FROM_COMPUTER = (By.XPATH, "//*[normalize-space(text())='Select from your computer']")
+    # Shown with the preview of the uploaded document (closes the preview pane)
+    PREVIEW_PANE_CLOSE = (By.XPATH, "//div[contains(@class,'toggle_coding_sheet_panes') and contains(@class,'close_btn') "
+                                    "and normalize-space()='close']")
+    ADD_ROW = (By.XPATH, "//a[contains(@class,'add_more')][span[normalize-space()='add_circle']]")
+    # Delete: the Quality POC badge, the Risk POC button; both ask for a reason
+    QUALITY_DELETE = (By.CSS_SELECTOR, "span.chart_actions[data-badge-caption='Delete']")
+    RISK_DELETE = (By.CSS_SELECTOR, "#delete_task")
+    DELETE_REASON = (By.CSS_SELECTOR, "input#task_delete_input")
+    DELETE_OKAY = (By.XPATH, "//a[@data-index='confirm' and normalize-space()='Okay']")
+    DELETE_REASON_TEXT = "CozevaQA"
+    # Shown while a file uploads (Drupal progress, Dropzone, the page's own loader)
+    UPLOAD_PROGRESS = (By.CSS_SELECTOR, ".ajax-progress, .ajax-progress-bar, .throbber, .file-upload-progress, "
+                                        ".dz-progress, .ajax_preloader")
+
     def __init__(self, driver, lane_id=None):
         super().__init__(driver)
         self.download_dir = Config.RTVS_DOWNLOADS_DIR / (lane_id or "")
@@ -118,6 +219,24 @@ class FileUploadFeaturePage(BasePage):
         self.ticket_url = None      # its details page
         self.list_tab = None        # tab with the Support Activity list
         self.ticket_tab = None      # tab the ticket details opened in
+        # Case Management attachment
+        self.sample_name = None  # sample file in assets/ used in this run
+        self.upload_name = None  # unique name it is uploaded under
+        self.task_id = None      # form id of the task, e.g. "28816409"
+        self.upload_fid = None   # Cozeva's file id of it
+        self._fids_before = set()  # files on the task before the upload
+        self.viewed_name, self.viewed_ours = None, False  # attachment opened in the preview
+        self._upload_dir = None  # temp folder with the renamed copy
+        self.save_clicked = False  # the file may be on the task, so it has to be deleted
+        # Settings profile picture
+        self.picture_name = None  # sample image uploaded as the profile picture
+        self.picture_saved = False  # Save was clicked with the picture: it has to be deleted
+        # Risk / Quality POC
+        self.poc_opened = False       # the Risk POC task was opened (Confirm/Disconfirm): it must be deleted
+        self.quality_opened = False   # the Quality POC task was opened: it must be deleted
+        self.risk_poc_url = None      # to come back to the Risk POC task for its delete
+        self.poc_uploads = {}         # "risk" / "quality" -> {"sample", "name", "progress", "before"}
+        self._poc_dirs = []           # temp folders with the renamed copies
         # Site the test is logged into, e.g. https://cert.cozeva.com
         parts = urlsplit(driver.current_url)
         self.site = f"{parts.scheme}://{parts.netloc}"
@@ -278,13 +397,16 @@ class FileUploadFeaturePage(BasePage):
 
     def _wait_form_ajax(self, desc, timeout=60):
         """Wait for the loading spinner only (not for Drupal messages, which can stay on the form)."""
+        # The page may redraw while it loads: a loader found a moment ago can be gone (stale)
+        ignored = [StaleElementReferenceException]
         try:
-            WebDriverWait(self.driver, 2).until(lambda d: self._visible(self.PRELOADER))
+            WebDriverWait(self.driver, 2, ignored_exceptions=ignored).until(lambda d: self._visible(self.PRELOADER))
         except Exception:
             pass
         try:
-            WebDriverWait(self.driver, timeout).until(lambda d: not self._visible(self.PRELOADER))
-        except Exception:
+            WebDriverWait(self.driver, timeout, ignored_exceptions=ignored).until(
+                lambda d: not self._visible(self.PRELOADER))
+        except TimeoutException:
             raise AssertionError(f"Page still loading after {timeout}s ({desc})")
 
     def _click_and_type(self, field, text, per_char_delay=0.0):
@@ -725,31 +847,54 @@ class FileUploadFeaturePage(BasePage):
         xpath = f"//*[not(self::textarea)][contains(normalize-space(text()), '{text}')]"
         return any(e.is_displayed() for e in self.driver.find_elements(By.XPATH, xpath))
 
-    def send_reply(self, file_names, text=REPLY_MESSAGE, timeout=180):
-        """Click Send, then wait until the reply text and its attachment links show on the ticket.
+    def _visible_attachments(self):
+        """Attachment links shown on the open ticket: {file id: link}."""
+        found = {}
+        for a in self._visible(self.TICKET_ATTACHMENT_LINKS):
+            href = a.get_attribute("href")
+            fid = re.search(r"[?&]fid=(\d+)", href)
+            found[fid.group(1) if fid else href] = a
+        return found
 
-        Returns (posted, attachment links found {name: link}, detail).
+    def send_reply(self, text=REPLY_MESSAGE, timeout=30):
+        """Click Send, then wait for the reply text and an attachment link, whatever its name.
+
+        Prefers a link that was not there before Send; reloads the ticket once if none shows.
+        Returns (posted, attachment link or None, detail).
         """
         self.wait_for_upload_complete(locator=self.REPLY_SEND_BTN, label="Send")
+        before = set(self._visible_attachments())
         send = self._enabled_submit(self.REPLY_SEND_BTN)
         self.scroll_to_view(send)
         self.click_element(send, desc="Send reply")
-        self._wait_form_ajax("Send reply", timeout=timeout)
-        end = time.time() + timeout
-        links, posted = {}, False
-        while time.time() < end:
-            errors = [e.text.strip() for e in self._visible(self.FORM_ERRORS) if e.text.strip()]
-            if errors:
-                return False, {}, f"Form errors: {errors}"
-            posted = self._reply_text_posted(text)
-            links = self.ticket_attachment_links(file_names)
-            if posted and len(links) == len(file_names):
+        self._wait_form_ajax("Send reply", timeout=180)
+        posted, links, new = False, {}, []
+        for reload in (False, True):
+            if reload:
+                self.driver.refresh()
+                self._wait_form_ajax("ticket reload", timeout=120)
+            end = time.time() + timeout
+            while time.time() < end:
+                try:
+                    errors = [e.text.strip() for e in self._visible(self.FORM_ERRORS) if e.text.strip()]
+                    if errors:
+                        return False, None, f"Form errors: {errors}"
+                    posted = self._reply_text_posted(text)
+                    links = self._visible_attachments()
+                except StaleElementReferenceException:
+                    links = {}  # page redrawn
+                new = [a for fid, a in links.items() if fid not in before]
+                if posted and new:
+                    break
+                time.sleep(1)
+            if posted and new:
                 break
-            time.sleep(2)
-        missing = [n for n in file_names if n not in links]
-        detail = (f"reply text {'shown' if posted else 'NOT shown'}; "
-                  f"attachments shown: {list(links)}" + (f"; missing: {missing}" if missing else ""))
-        return posted, links, detail
+            if not posted and not reload and self._visible(self.REPLY_TEXT):
+                break  # reply not sent yet: a reload would lose it
+        link = (new or list(links.values()) or [None])[-1]
+        detail = (f"reply text {'shown' if posted else 'NOT shown'}; {len(links)} attachment(s) on the ticket, "
+                  f"{len(new)} new since Send")
+        return posted, link, detail
 
     # ======================= SUPPORT TICKET - EXISTING TICKETS (attachments) =======================
     def _listed_ticket_ids(self):
@@ -910,3 +1055,759 @@ class FileUploadFeaturePage(BasePage):
             self.driver.switch_to.window(self.driver.window_handles[-1])
             self.driver.close()
         self.driver.switch_to.window(self.driver.window_handles[0])
+
+    # ======================= CASE MANAGEMENT - HELPERS =======================
+    def _wait_visible(self, locator, label, timeout=60):
+        """First visible element of a locator; the page may redraw while waiting."""
+        try:
+            return WebDriverWait(self.driver, timeout, ignored_exceptions=[StaleElementReferenceException]).until(
+                lambda d: (self._visible(locator) or [None])[0])
+        except Exception as e:
+            raise AssertionError(f"{label} not visible after {timeout}s") from e
+
+    def _click_and_follow(self, element, label):
+        """Click, switch to a new tab if the click opens one, and wait for the page."""
+        before = set(self.driver.window_handles)
+        self.scroll_to_view(element)
+        self.click_element(element, desc=label)
+        try:
+            WebDriverWait(self.driver, 3).until(lambda d: set(d.window_handles) - before)
+            self._open_in_tab(before, timeout=60)
+        except Exception:
+            pass  # stayed in the same tab
+        self._wait_form_ajax(label, timeout=120)
+
+    def prepare_upload_file(self):
+        """Copy a random PDF/image sample under a unique name, so earlier attachments can't be mistaken for it."""
+        pool = [n for n in self.available_samples() if n.rsplit(".", 1)[1].lower() in self.PREVIEW_EXTENSIONS]
+        others = [n for n in self.available_samples() if n not in pool]
+        self.sample_name = self.pick_random_samples(1, exclude=others)[0]
+        self.upload_name = f"cm_{datetime.now():%Y%m%d%H%M%S}.{self.sample_name.rsplit('.', 1)[1].lower()}"
+        self._upload_dir = Path(tempfile.mkdtemp(prefix="rtvs_cm_"))
+        shutil.copyfile(self.sample_path(self.sample_name), self._upload_dir / self.upload_name)
+        return self.upload_name
+
+    def remove_upload_copy(self):
+        if self._upload_dir:
+            shutil.rmtree(self._upload_dir, ignore_errors=True)
+            self._upload_dir = None
+
+    # ======================= CASE MANAGEMENT - FIND AN OPEN TASK =======================
+    def open_case_list(self):
+        self.navigate_to_url(self.url(self.CASE_LIST_PATH))
+        self._wait_visible(self.PATIENT_LINKS, "Patient in the Case Management list", timeout=120)
+
+    def open_first_patient(self):
+        """Click the first patient; the dashboard opens in a new tab. Returns the tab's URL path."""
+        link = self._wait_visible(self.PATIENT_LINKS, "Patient in the Case Management list")
+        before = set(self.driver.window_handles)
+        self.scroll_to_view(link)
+        self.click_element(link, desc="First patient")
+        handle, url = self._open_in_tab(before, timeout=60)
+        if handle is None:
+            raise AssertionError("Clicking the first patient did not open a new tab")
+        self._wait_form_ajax("patient dashboard", timeout=120)
+        self._wait_visible(self.CASE_MANAGEMENT_MENU, "Case Management on the patient dashboard")
+        return url.split("?")[0]
+
+    def open_patient_tasks(self):
+        """Patient dashboard: Case Management -> Tasks tab. Returns the number of tasks listed."""
+        self._click_and_follow(self._wait_visible(self.CASE_MANAGEMENT_MENU, "Case Management"), "Case Management")
+        self._click_and_follow(self._wait_visible(self.TASKS_TAB, "Tasks tab"), "Tasks tab")
+        self._wait_visible(self.TASK_TABLE_READY, "Task list")
+        return len(self._visible(self.TASK_LINKS))
+
+    def open_first_open_task(self):
+        """Click the first listed task whose Status is Open. Returns its number, or None if none is open."""
+        links = self._visible(self.OPEN_TASK_LINKS)
+        if not links:
+            return None
+        self.task_id = links[0].get_attribute("form_id")
+        self._click_and_follow(links[0], f"Task #{self.task_id}")
+        self._wait_visible(self.EDIT_OR_UNLOCKED_ICON, f"Edit icon of task #{self.task_id}", timeout=120)
+        return self.task_id
+
+    # ======================= CASE MANAGEMENT - ATTACH A FILE =======================
+    def unlock_task(self):
+        """Edit -> Yes; the edit icon turns into an open lock. False if the task was already unlocked.
+
+        The site locks the task again by itself after a few minutes.
+        """
+        if self._visible(self.UNLOCKED_ICON):
+            return False
+        self._js_click(self._wait_visible(self.EDIT_ICON, "Edit icon"))
+        yes = self._wait_visible(self.EDIT_CONFIRM_YES, "Yes in the edit confirmation", timeout=30)
+        self.click_element(yes, desc="Yes")
+        self._wait_form_ajax("edit task", timeout=120)
+        self._wait_visible(self.UNLOCKED_ICON, "Open lock icon")
+        return True
+
+    def open_add_attachment(self):
+        """More (3 dots) -> Add Attachment; waits for the window's Save button."""
+        self._wait_visible(self.MORE_ICON, "More icon")
+        # The page can have several 3-dot menus: use the one that shows Add Attachment
+        for icon in self._visible(self.MORE_ICON):
+            self.scroll_to_view(icon)
+            self.click_element(icon, desc="More")
+            try:
+                option = self._wait_visible(self.ADD_ATTACHMENT_LINK, "Add Attachment", timeout=5)
+                break
+            except AssertionError:
+                continue
+        else:
+            raise AssertionError("No 3-dot menu on the task shows Add Attachment")
+        self.click_element(option, desc="Add Attachment")
+        self._wait_form_ajax("Add Attachment", timeout=120)
+        self._wait_visible(self.ATTACH_SAVE_BTN, "Save in the Add Attachment window")
+
+    def attach_file(self):
+        """Choose the file in the Add Attachment window and wait for its upload; True if its name shows there."""
+        self._fids_before = set(self._window_attachments())
+        self.upload_files(self.ATTACH_FILE_INPUT, [str(self._upload_dir / self.upload_name)],
+                          timeout=self.UPLOAD_TIMEOUT)
+        try:
+            WebDriverWait(self.driver, 180, ignored_exceptions=[StaleElementReferenceException]).until(
+                lambda d: any(e.get_attribute("value") for e in d.find_elements(*self.ATTACHED_FIDS)))
+            value = " ".join(e.get_attribute("value") or "" for e in self.driver.find_elements(*self.ATTACHED_FIDS))
+            fids = set(re.findall(r"\d+", value))
+            self.upload_fid = fids.pop() if len(fids) == 1 else None
+        except Exception as e:
+            raise AssertionError(f"{self.upload_name} did not finish uploading in 180s") from e
+        self.wait_for_upload_complete(locator=self.ATTACH_SAVE_BTN, label="Save")
+        return bool(self._files_listed([self.upload_name], timeout=5))
+
+    def save_attachment(self, timeout=60):
+        """Click Save; the window closes and a paper clip shows on the task."""
+        self.save_clicked = True
+        self.click_element(self._enabled_submit(self.ATTACH_SAVE_BTN), desc="Save attachment")
+        self._wait_form_ajax("Save attachment", timeout=180)
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                errors = [e.text.strip() for e in self._visible(self.FORM_ERRORS) if e.text.strip()]
+                if errors:
+                    raise AssertionError(f"Form errors: {errors}")
+                if not self._visible(self.ATTACH_SAVE_BTN) and self._visible(self.PAPER_CLIPS):
+                    return
+            except StaleElementReferenceException:
+                pass  # page redrawn after the save
+            time.sleep(1)
+        state = "still open" if self._visible(self.ATTACH_SAVE_BTN) else "closed"
+        raise AssertionError(f"No paper clip {timeout}s after Save (Add Attachment window {state})")
+
+    # ======================= CASE MANAGEMENT - VIEW THE ATTACHMENT =======================
+    @staticmethod
+    def _fid_of(link):
+        """File id of an attachment link, or None."""
+        match = re.search(r'"fid":"?(\d+)', link.get_attribute("data-ajax-data") or "")
+        return match.group(1) if match else None
+
+    def _popover_file(self):
+        """An attachment listed in the paper clip window: ours if it can be told by its file id, else the last."""
+        links = self._visible(self.POPOVER_FILES)
+        ours = [a for a in links if self.upload_fid and self._fid_of(a) == self.upload_fid]
+        return (ours or links or [None])[-1]
+
+    def open_attachment_popover(self):
+        """Click the paper clip(s) until the small window lists an attachment. Returns its name."""
+        self._wait_form_ajax("attachment saved")
+        clips = self._visible(self.PAPER_CLIPS)
+        # With several paper clips, start with the one that holds our file
+        clips.sort(key=lambda c: not (self.upload_fid and self.upload_fid in (c.get_attribute("data-content") or "")))
+        for clip in clips:
+            self.scroll_to_view(clip)
+            self.click_element(clip, desc="Paper clip")
+            try:
+                link = WebDriverWait(self.driver, 10, ignored_exceptions=[StaleElementReferenceException]).until(
+                    lambda d: self._popover_file())
+            except TimeoutException:
+                continue
+            self._open_clip = clip
+            self.viewed_ours = bool(self.upload_fid) and self._fid_of(link) == self.upload_fid
+            name = self.driver.execute_script(
+                "return Array.from(arguments[0].childNodes).filter(n => n.nodeType === 3)"
+                ".map(n => n.textContent).join('').trim();", link)
+            self.viewed_name = name or "attachment"
+            return self.viewed_name
+        raise AssertionError(f"{len(clips)} paper clip(s) on the task, none lists an attachment when clicked")
+
+    def open_attachment_preview(self):
+        """Click the file name; the Attachment Preview window opens."""
+        # A plain script click (element.click()) reaches the link but opens nothing, and so did the
+        # earlier Selenium click: the site may react to the mouse press / release rather than the click.
+        # Each try opens the paper clip list again (if closed) and clicks the file name another way.
+        ways = [
+            ("mouse click on the link, no scrolling", self._mouse_click),
+            ("full mouse event sequence + jQuery click", self._dispatch_full_click),
+            ("script click", self._js_click),
+        ]
+        tabs = set(self.driver.window_handles)
+        tried, link_html = [], ""
+        for attempt, (how, click) in enumerate(ways, start=1):
+            if not self._visible(self.POPOVER_FILES):
+                self.click_element(self._open_clip, desc="Paper clip (again)")
+            try:
+                link = WebDriverWait(self.driver, 10, ignored_exceptions=[StaleElementReferenceException]).until(
+                    lambda d: self._popover_file())
+                link_html = link_html or self._link_details(link)
+                click(link)
+            except TimeoutException:
+                tried.append(f"try {attempt} ({how}): the paper clip list showed no attachment")
+                continue
+            except StaleElementReferenceException:
+                tried.append(f"try {attempt} ({how}): the list was redrawn before the click")
+                continue
+            self._wait_form_ajax("Attachment Preview", timeout=120)
+            try:
+                self._wait_visible(self.PREVIEW_TITLE, "Attachment Preview window", timeout=20)
+                self.preview_opened_by = how
+                return
+            except AssertionError:
+                tried.append(f"try {attempt} ({how}): no window 20s after the click")
+        raise AssertionError(f"Attachment Preview window did not open for {self.viewed_name} "
+                             f"({'; '.join(tried)}). On screen: {self._preview_failure_state(tabs)}. "
+                             f"Link: {link_html}")
+
+    def _mouse_click(self, element):
+        """A real mouse press and release on the element where it is now (no scrolling first)."""
+        ActionChains(self.driver).move_to_element(element).pause(0.2).click().perform()
+
+    def _dispatch_full_click(self, element):
+        """Pointer and mouse events in the order a real click sends them, then jQuery's own click."""
+        self.driver.execute_script("""
+            const e = arguments[0], r = e.getBoundingClientRect();
+            const at = {bubbles: true, cancelable: true, view: window, button: 0,
+                        clientX: r.left + r.width / 2, clientY: r.top + r.height / 2};
+            for (const type of ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'focus',
+                                'pointerup', 'mouseup', 'click']) {
+                if (type === 'focus') { e.focus(); continue; }
+                const Ev = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+                e.dispatchEvent(new Ev(type, at));
+            }
+            if (window.jQuery) window.jQuery(e).trigger('click');""", element)
+
+    def _link_details(self, link):
+        """The link's HTML and the events the page listens to on it: for the failure message."""
+        return self.driver.execute_script("""
+            const e = arguments[0];
+            let events = 'unknown';
+            if (window.jQuery && jQuery._data) {
+                const own = Object.keys(jQuery._data(e, 'events') || {});
+                const doc = Object.entries(jQuery._data(document, 'events') || {})
+                    .flatMap(([t, hs]) => hs.filter(h => h.selector && e.matches(h.selector))
+                    .map(h => t + ' (' + h.selector + ')'));
+                events = 'own: ' + (own.join(', ') || 'none') + '; on document: ' + (doc.join(', ') || 'none');
+            }
+            return e.outerHTML.slice(0, 600) + ' | events ' + events;""", link)
+
+    def _preview_failure_state(self, tabs_before):
+        """What the page shows instead of the Attachment Preview window: for the failure message."""
+        state = self.driver.execute_script("""
+            const shown = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+            const titles = Array.from(document.querySelectorAll('.modal-title, .modal h4, .wpc_modal h4'))
+                .filter(shown).map(e => e.textContent.trim()).filter(Boolean);
+            const popover = Array.from(document.querySelectorAll('.popover')).some(shown);
+            return {titles, popover};""")
+        new_tabs = len(set(self.driver.window_handles) - tabs_before)
+        return (f"window titles {state['titles'] or 'none'}; paper clip list "
+                f"{'still open' if state['popover'] else 'closed'}; new tabs {new_tabs}; "
+                f"errors {self._page_errors() or 'none'}")
+
+    def preview_problem(self, timeout=60):
+        """Why the preview is not visible, or None. An image has to be loaded, not just present."""
+        end = time.time() + timeout
+        problem = "no preview area in the window"
+        while time.time() < end:
+            try:
+                for area in self._visible(self.PREVIEW_AREA):
+                    if re.search(r"no preview available", area.text, re.I):
+                        problem = "the window shows 'No Preview Available'"
+                    elif self.driver.execute_script(
+                            "return Array.from(arguments[0].querySelectorAll('img,iframe,embed,object,canvas'))"
+                            ".some(e => e.getClientRects().length && (e.tagName !== 'IMG' ||"
+                            " (e.complete && e.naturalWidth > 0)));", area):
+                        return None
+                    else:
+                        problem = "the preview area has no loaded image or document"
+            except StaleElementReferenceException:
+                pass  # window still drawing
+            time.sleep(1)
+        return problem
+
+    def preview_expected(self):
+        """Our file and any PDF/image must have a preview; other existing attachments may not have one."""
+        return self.viewed_ours or self.viewed_name.rsplit(".", 1)[-1].lower() in self.PREVIEW_EXTENSIONS
+
+    # ======================= CASE MANAGEMENT - DELETE THE ATTACHMENT =======================
+    def _our_fid(self, files):
+        """Which of the task's files ({file id: name}) is ours: by its upload id, else the only one added. Or None."""
+        if self.upload_fid in files:
+            return self.upload_fid
+        added = [fid for fid in files if fid not in self._fids_before]
+        return added[0] if len(added) == 1 else None
+
+    def _window_attachments(self, visible_only=False):
+        """Files listed in the Add Attachment window: {file id: name} (names can repeat, ids can't)."""
+        links = self.driver.find_elements(By.XPATH, f"{self.ATTACH_WINDOW}//tr//a[contains(@class,'attachment_preview')]")
+        files = {self._fid_of(a): (a.get_attribute("textContent") or "").strip()
+                 for a in links if not visible_only or a.is_displayed()}
+        files.pop(None, None)  # the hidden template row has no file
+        return files
+
+    def _reload_and_open_attachments(self):
+        """Reload the task (closes any window left open), unlock it if needed and open Add Attachment."""
+        self.driver.refresh()
+        self._wait_form_ajax("task reload", timeout=120)
+        self._wait_visible(self.EDIT_OR_UNLOCKED_ICON, "Edit icon", timeout=120)
+        self.unlock_task()
+        self.open_add_attachment()
+
+    def _confirm_delete(self):
+        """Accept the confirmation after the trash icon, if one shows (browser alert or popup)."""
+        end = time.time() + 3
+        while time.time() < end:
+            try:
+                self.driver.switch_to.alert.accept()
+                return
+            except NoAlertPresentException:
+                pass
+            popup = self._visible(self.DELETE_CONFIRM_YES)
+            if popup:
+                self._js_click(popup[0])
+                return
+            time.sleep(0.5)
+
+    def delete_attachment(self):
+        """Add Attachment window: trash icon of the uploaded file -> Save. Returns (passed, detail).
+
+        Only that file may go: attachments that were on the task before have to remain.
+        """
+        self._reload_and_open_attachments()
+        files = self._window_attachments()
+        fid = self._our_fid(files)
+        if fid is None:
+            return False, f"nothing deleted: the uploaded file could not be told apart (files on the task: {files})"
+        name = files[fid]
+        others = {f: n for f, n in files.items() if f != fid}
+        icon = self.driver.find_element(
+            By.XPATH, f"{self.ATTACH_WINDOW}//tr[.//a[contains(@data-ajax-data,'\"{fid}\"')]]"
+                      f"//span[contains(@class,'generic_delete_button')]")
+        self.click_element(icon, desc="Delete attachment")
+        self._confirm_delete()
+        self._wait_form_ajax("delete attachment", timeout=120)
+        save = self._enabled_submit(self.ATTACH_SAVE_BTN)
+        if save:
+            gone = [n for f, n in others.items() if f not in self._window_attachments(visible_only=True)]
+            if gone:
+                return False, f"deleting {name} also removed {gone} from the window; not saved"
+            self.click_element(save, desc="Save after delete")
+            self._wait_form_ajax("save after delete", timeout=120)
+            try:
+                WebDriverWait(self.driver, 60, ignored_exceptions=[StaleElementReferenceException]).until(
+                    lambda d: not self._visible(self.ATTACH_SAVE_BTN))
+            except Exception as e:
+                raise AssertionError("Add Attachment window still open 60s after Save") from e
+
+        # Reload, so this checks what was saved
+        self._reload_and_open_attachments()
+        remaining = self._window_attachments()
+        if fid in remaining:
+            return False, f"{name} is still on the task after the delete"
+        lost = [n for f, n in others.items() if f not in remaining]
+        if lost:
+            return False, f"{name} deleted, but other attachments are gone too: {lost}"
+        clip_shown = bool(self._visible(self.PAPER_CLIPS))
+        if others and not clip_shown:
+            return False, f"{name} deleted, but the paper clip is gone although {len(others)} attachment(s) remain"
+        if not others and clip_shown:
+            return False, f"{name} deleted, but the paper clip still shows although no attachment is left"
+        if others:
+            return True, f"only {name} deleted; the {len(others)} other attachment(s) remain"
+        return True, f"{name} deleted; it was the only attachment and the paper clip is gone"
+
+    # ======================= SETTINGS - PROFILE PICTURE =======================
+    def _image_state(self, locator):
+        """src of each visible image of a locator, with whether it loaded: [(src, loaded)]."""
+        return [(img.get_attribute("src") or "",
+                 bool(self.driver.execute_script("return arguments[0].complete && arguments[0].naturalWidth > 0;",
+                                                 img)))
+                for img in self._visible(locator)]
+
+    def _is_uploaded_picture(self, src):
+        """True if src is the uploaded sample (the site may add _0, _1 ... to a name already used)."""
+        stem, ext = self.picture_name.rsplit(".", 1)
+        return re.search(rf"/pictures/{re.escape(stem)}(_\d+)?\.{re.escape(ext)}(\?|$)", src, re.I) is not None
+
+    def open_settings_profile(self):
+        """Open Settings - Profile. Returns the profile picture's src."""
+        self.navigate_to_url(self.url(self.SETTINGS_PROFILE_PATH))
+        self._wait_visible(self.PROFILE_PICTURE, "Profile picture", timeout=120)
+        return self._image_state(self.PROFILE_PICTURE)[0][0]
+
+    def has_default_picture(self, src):
+        return src.rsplit("/", 1)[-1].split("?")[0] == self.DEFAULT_PICTURE
+
+    def choose_picture(self):
+        """Choose a random sample image in the picture field. Returns (name, files in the field)."""
+        others = [n for n in self.available_samples() if n.rsplit(".", 1)[1].lower() not in self.PICTURE_EXTENSIONS]
+        self.picture_name = self.pick_random_samples(1, exclude=others)[0]
+        self.upload_files(self.PICTURE_INPUT, [self.picture_name])
+        errors = [e.text.strip() for e in self._visible(self.FORM_ERRORS) if e.text.strip()]
+        if errors:
+            raise AssertionError(f"Errors after choosing {self.picture_name}: {errors}")
+        count = self.driver.execute_script("var e=arguments[0]; return e.files ? e.files.length : 0;",
+                                           self.find_element(self.PICTURE_INPUT))
+        return self.picture_name, count
+
+    def _save_and_wait(self, done, what, timeout):
+        """Click Save, then wait for the page to show done() (the page reloads). Returns the message shown."""
+        self.click_element(self._wait_visible(self.PICTURE_SAVE_BTN, "Save"), desc="Save settings")
+        message, end = "", time.time() + timeout
+        while time.time() < end:
+            try:
+                msgs = [e.text.strip() for e in self._visible(self.DRUPAL_MSG) if e.text.strip()]
+                message = " | ".join(msgs) or message
+                errors = [e.text.strip() for e in self._visible(self.FORM_ERRORS) if e.text.strip()]
+                if errors:
+                    raise AssertionError(f"Errors after Save: {errors}")
+                if done():
+                    return message
+            except StaleElementReferenceException:
+                pass  # page reloading
+            time.sleep(1)
+        raise AssertionError(f"{what} not shown {timeout}s after Save. {message}".strip())
+
+    def save_picture(self):
+        """Save; the page reloads and the profile picture is the uploaded image. Returns the message shown."""
+        self.picture_saved = True
+        return self._save_and_wait(
+            lambda: any(self._is_uploaded_picture(src) and ok for src, ok in self._image_state(self.PROFILE_PICTURE)),
+            f"Profile picture {self.picture_name}", self.UPLOAD_TIMEOUT)
+
+    def profile_picture_problem(self, uploaded):
+        """Why the profile picture is not the uploaded image (uploaded=True) or the default one, or None."""
+        shown = self._image_state(self.PROFILE_PICTURE)
+        if not shown:
+            return "no profile picture shown"
+        src, loaded = shown[0]
+        if uploaded and not self._is_uploaded_picture(src):
+            return f"it shows {src}, not {self.picture_name}"
+        if not uploaded and not self.has_default_picture(src):
+            return f"it shows {src}, not the default {self.DEFAULT_PICTURE}"
+        if not loaded:
+            return f"{src} does not load"
+        return None
+
+    def header_picture_problem(self, uploaded):
+        """Why the header does not show the uploaded image (uploaded=True) or the account_circle icon, or None."""
+        shown = self._image_state(self.HEADER_PICTURE)
+        icon = bool(self._visible(self.HEADER_DEFAULT_ICON))
+        if not uploaded:
+            if shown:
+                return f"the header still shows a picture ({shown[0][0]})"
+            return None if icon else "the header shows neither a picture nor the account_circle icon"
+        if not shown:
+            return "the header shows the account_circle icon, not the picture" if icon else "no picture in the header"
+        src, loaded = shown[0]
+        if not self._is_uploaded_picture(src):
+            return f"the header shows {src}, not {self.picture_name}"
+        return None if loaded else f"{src} does not load in the header"
+
+    def delete_picture(self, timeout=180):
+        """Tick Delete picture and Save; the page reloads with the default picture. Returns the message shown."""
+        box = self.find_element(self.PICTURE_DELETE_CHECKBOX, timeout=30)
+        if not box.is_selected():
+            label = self._wait_visible(self.PICTURE_DELETE_LABEL, "Delete picture")
+            self.scroll_to_view(label)
+            self.click_element(label, desc="Delete picture")
+        if not box.is_selected():
+            self._js_click(box)
+        if not box.is_selected():
+            raise AssertionError("Delete picture could not be ticked")
+        message = self._save_and_wait(lambda: self.profile_picture_problem(uploaded=False) is None,
+                                      "Default profile picture", timeout)
+        self.picture_saved = False
+        return message
+
+    # ======================= RISK AND QUALITY POC - HELPERS =======================
+    def _poc_file_copy(self, kind):
+        """Copy a random PDF/image sample under a unique name (e.g. poc_risk_20261212153000.pdf). Returns (sample, path)."""
+        pool = [n for n in self.available_samples() if n.rsplit(".", 1)[1].lower() in self.PREVIEW_EXTENSIONS]
+        if not pool:
+            raise FileNotFoundError(f"No PDF or image sample (sample.pdf / .jpg / .png) in {self.UPLOAD_SAMPLES_DIR}")
+        sample = random.choice(pool)
+        folder = Path(tempfile.mkdtemp(prefix="rtvs_poc_"))
+        self._poc_dirs.append(folder)
+        path = folder / f"poc_{kind}_{datetime.now():%Y%m%d%H%M%S}.{sample.rsplit('.', 1)[1].lower()}"
+        shutil.copyfile(self.sample_path(sample), path)
+        return sample, path
+
+    def remove_poc_copies(self):
+        for folder in self._poc_dirs:
+            shutil.rmtree(folder, ignore_errors=True)
+        self._poc_dirs = []
+
+    def _preview_signatures(self):
+        """What is drawn as a document / image preview now: big visible iframes, embeds, objects, loaded images."""
+        return set(self.driver.execute_script("""
+            return Array.from(document.querySelectorAll('iframe, embed, object, img, canvas')).filter(e => {
+                const r = e.getBoundingClientRect();
+                if (r.width < 120 || r.height < 120 || getComputedStyle(e).visibility === 'hidden') return false;
+                return e.tagName !== 'IMG' || (e.complete && e.naturalWidth > 0);
+            }).map(e => e.tagName + '|' + (e.currentSrc || e.src || e.data || e.id || e.className));"""))
+
+    def _page_errors(self):
+        return [e.text.strip() for e in self._visible(self.FORM_ERRORS) if e.text.strip()]
+
+    def _file_input_summary(self):
+        """Every file input on the page and its class: for failure messages."""
+        return self.driver.execute_script("""
+            const inputs = Array.from(document.querySelectorAll("input[type='file']"));
+            if (!inputs.length) return 'none';
+            return inputs.map(e => `${e.name || e.id || '?'} [class='${e.className}']`).join('; ');""")
+
+    def _path(self):
+        return self.driver.current_url.split("?")[0].replace(self.site, "")
+
+    # ======================= RISK POC =======================
+    def open_poc_dashboard(self):
+        """Open the POC patient's dashboard (CareOps tab). Returns the patient name or URL path shown."""
+        self.navigate_to_url(self.url(self.POC_PATIENT_PATH))
+        self._wait_form_ajax("patient dashboard", timeout=180)
+        if "patient_detail" not in self.driver.current_url:
+            raise AssertionError(f"The patient dashboard did not open (now on {self.driver.current_url})")
+        return self._path()
+
+    def has_hcc_section(self, timeout=20):
+        try:
+            self._wait_visible(self.HCC_SECTION, "HCC Conditions", timeout=timeout)
+            return True
+        except AssertionError:
+            return False
+
+    def open_hcc_edit_options(self):
+        """Click the first HCC edit icon; its 2 options show. Returns how many edit icons the page has."""
+        icons = self._visible(self.HCC_EDIT_AFTER_HEADER) or self._visible(self.HCC_EDIT_ICONS)
+        if not icons:
+            raise AssertionError("No edit icon in the HCC Conditions section")
+        self.scroll_to_view(icons[0])
+        self.click_element(icons[0], desc="First HCC edit icon")
+        try:
+            self._wait_visible(self.CONFIRM_DISCONFIRM, "Confirm/Disconfirm", timeout=10)
+        except AssertionError:
+            self._js_click(icons[0])  # the menu sometimes opens only on a script click
+            self._wait_visible(self.CONFIRM_DISCONFIRM, "Confirm/Disconfirm option after clicking edit", timeout=15)
+        return len(self._visible(self.HCC_EDIT_ICONS))
+
+    def choose_confirm_disconfirm(self):
+        """Click the second option, Confirm/Disconfirm; the Risk POC page loads with its Attach Document section.
+
+        From the click on, the Risk POC task exists and is deleted at the end (delete_risk_task).
+        """
+        options = self._visible(self.CONFIRM_DISCONFIRM)
+        if not options:
+            menu = self._visible(self.EDIT_MENU_OPTIONS)
+            if len(menu) < 2:
+                raise AssertionError(f"Expected 2 options after the edit icon, found {len(menu)}")
+            options = [menu[1]]
+        self._click_and_follow(options[0], "Confirm/Disconfirm")
+        self.poc_opened = True
+        if "poc_view" in self.driver.current_url:
+            self.risk_poc_url = self.driver.current_url
+        self._wait_form_ajax("Risk POC page", timeout=180)
+        self._risk_file_input(timeout=120)
+        self.risk_poc_url = self.driver.current_url
+
+    def _risk_file_input(self, timeout=30):
+        """The Attach Document file input of the Risk POC page. It is hidden, so only its presence is waited for."""
+        try:
+            return WebDriverWait(self.driver, timeout, ignored_exceptions=[StaleElementReferenceException]).until(
+                lambda d: (d.find_elements(*self.RISK_FILE_INPUT) or [None])[0])
+        except TimeoutException as e:
+            raise AssertionError(f"No Attach Document file input (#edit-file-upload) on the Risk POC page after "
+                                 f"{timeout}s. File inputs on the page: {self._file_input_summary()}") from e
+
+    # ======================= RISK AND QUALITY POC - UPLOAD =======================
+    def open_attach_window(self):
+        """Click the cloud_upload icon; the Attach Document window opens."""
+        icon = self._wait_visible(self.CLOUD_UPLOAD, "cloud_upload icon", timeout=60)
+        self.scroll_to_view(icon)
+        self.click_element(icon, desc="cloud_upload")
+        try:
+            self._wait_visible(self.SELECT_FROM_COMPUTER, "Select from your computer", timeout=20)
+        except AssertionError:
+            self._js_click(icon)  # try once more with a script click
+            self._wait_visible(self.SELECT_FROM_COMPUTER,
+                               "'Select from your computer' in the Attach Document window", timeout=30)
+
+    def _attach_window_input(self):
+        """The file input behind "Select from your computer" in the open Attach Document window."""
+        link = self._wait_visible(self.SELECT_FROM_COMPUTER, "Attach Document window", timeout=10)
+        inputs = link.find_elements(By.XPATH, "./ancestor::*[.//input[@type='file']][1]//input[@type='file']")
+        if not inputs:
+            raise AssertionError(f"No file input in the Attach Document window. "
+                                 f"File inputs on the page: {self._file_input_summary()}")
+        return inputs[0]
+
+    def upload_poc_file(self, kind):
+        """Choose a renamed PDF/image copy and wait for the upload: Risk POC in the Attach Document
+        section of the page, Quality POC in the Attach Document window (open_attach_window).
+
+        Returns (name, progress_seen, pane_opened, name_listed). pane_opened: the section with the
+        preview (its close button) showed. The preview itself is checked by poc_preview_problem.
+        """
+        file_input = self._risk_file_input() if kind == "risk" else self._attach_window_input()
+        sample, path = self._poc_file_copy(kind)
+        stem = path.stem  # the site converts uploads to PDF, so the extension may change
+        before = self._preview_signatures()
+        self.driver.execute_script(
+            "var e=arguments[0]; e.removeAttribute('hidden'); e.style.display='block';"
+            "e.style.visibility='visible'; e.style.opacity=1; e.style.height='auto'; e.style.width='auto';",
+            file_input)
+        file_input.send_keys(str(path))
+        # "Loading": watch for an upload progress indicator (a small file may finish before one is seen)
+        progress, end = False, time.time() + 15
+        while time.time() < end:
+            if self._visible(self.UPLOAD_PROGRESS):
+                progress = True
+                break
+            if self._visible(self.PREVIEW_PANE_CLOSE):
+                break
+            time.sleep(0.2)
+        self._wait_form_ajax(f"{kind} POC upload", timeout=self.UPLOAD_TIMEOUT)
+        try:
+            WebDriverWait(self.driver, 300).until(lambda d: not self._visible(self.UPLOAD_PROGRESS))
+        except TimeoutException:
+            raise AssertionError(f"{path.name} still uploading after 300s")
+        errors = self._page_errors()
+        if errors:
+            raise AssertionError(f"Errors after uploading {path.name}: {errors}")
+        self.poc_uploads[kind] = {"sample": sample, "name": path.name, "progress": progress, "before": before}
+        try:
+            self._wait_visible(self.PREVIEW_PANE_CLOSE, "preview section", timeout=180 if kind == "quality" else 30)
+            pane = True
+        except AssertionError:
+            pane = False
+        listed = bool(self._files_listed([stem], timeout=10 if pane else 60))
+        return path.name, progress, pane, listed
+
+    def poc_preview_problem(self, kind, timeout=120):
+        """Why no preview of the uploaded file appeared, or None. Returns (problem, detail)."""
+        upload = self.poc_uploads.get(kind)
+        if not upload:
+            return "nothing was uploaded", ""
+        if kind == "quality" and not self._visible(self.PREVIEW_PANE_CLOSE):
+            return "the preview section (with its close button) is not shown", ""
+        stem = upload["name"].rsplit(".", 1)[0]
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                new = self._preview_signatures() - upload["before"]
+            except StaleElementReferenceException:
+                new = set()
+            if new:
+                ours = [s for s in new if stem in s]
+                shown = (ours or sorted(new))[0]
+                tag, src = shown.split("|", 1)
+                return None, f"{tag.lower()} {src.rsplit('/', 1)[-1][:80]}".strip()
+            time.sleep(1)
+        return f"no document or image preview showed within {timeout}s after the upload", ""
+
+    def click_add_box(self):
+        """Click an add_box (confirm) icon. Returns (icons on the page, the icon's text afterwards)."""
+        icons = self._visible(self.ADD_BOX)
+        if not icons:
+            raise AssertionError("No add_box icon on the Risk POC page")
+        icon = icons[0]
+        self.scroll_to_view(icon)
+        self.click_element(icon, desc="add_box")
+        self._wait_form_ajax("add_box", timeout=120)
+        errors = self._page_errors()
+        if errors:
+            raise AssertionError(f"Errors after clicking add_box: {errors}")
+        try:
+            after = icon.text.strip()
+        except StaleElementReferenceException:
+            after = "(redrawn)"
+        return len(icons), after
+
+    # ======================= QUALITY POC =======================
+    def open_quality(self, timeout=60):
+        """Click Quality; the page loads with its cloud_upload icon. False if there is no Quality button.
+
+        From the click on, the Quality POC task exists and is deleted at the end (delete_quality_task).
+        """
+        try:
+            tab = self._wait_visible(self.QUALITY_TAB, "Quality", timeout=timeout)
+        except AssertionError:
+            return False
+        self._click_and_follow(tab, "Quality")
+        self.quality_opened = True
+        self._wait_form_ajax("Quality POC page", timeout=180)
+        self._wait_visible(self.CLOUD_UPLOAD, "cloud_upload icon on the Quality POC page", timeout=120)
+        return True
+
+    def click_add_row(self):
+        """Click a random add_circle (Add row). Returns (icons on the page, the clicked one's metric)."""
+        links = self._visible(self.ADD_ROW)
+        if not links:
+            raise AssertionError("No add_circle (Add row) icon on the Quality POC page")
+        link = random.choice(links)
+        metric = link.get_attribute("data-metric") or "?"
+        self.scroll_to_view(link)
+        self.click_element(link, desc="add_circle")
+        self._wait_form_ajax("add_circle", timeout=120)
+        errors = self._page_errors()
+        if errors:
+            raise AssertionError(f"Errors after clicking add_circle: {errors}")
+        return len(links), metric
+
+    # ======================= DELETE THE POC TASKS =======================
+    def _confirm_task_delete(self, what):
+        """In "Are you sure you want to delete this task?": type the reason and click Okay."""
+        box = self._wait_visible(self.DELETE_REASON, f"Reason box of the {what} delete", timeout=30)
+        self._click_and_type(box, self.DELETE_REASON_TEXT)
+        okay = self._wait_visible(self.DELETE_OKAY, "Okay", timeout=10)
+        self.click_element(okay, desc="Okay")
+        self._wait_form_ajax(f"{what} delete", timeout=180)
+        errors = self._page_errors()
+        if errors:
+            raise AssertionError(f"Errors after deleting the {what}: {errors}")
+
+    def delete_quality_task(self):
+        """Delete -> reason CozevaQA -> Okay. Returns the page shown afterwards (the Risk POC page
+        when the Quality POC was opened from it)."""
+        badge = self._wait_visible(self.QUALITY_DELETE, "Delete on the Quality POC page", timeout=30)
+        self.scroll_to_view(badge)
+        self.click_element(badge, desc="Delete (Quality POC)")
+        self._confirm_task_delete("Quality POC task")
+        self.quality_opened = False
+        if self.poc_opened:
+            try:
+                self._wait_visible(self.RISK_DELETE, "Risk POC page after the Quality delete", timeout=120)
+            except AssertionError:
+                raise AssertionError(f"Quality POC task deleted, but the Risk POC page did not show "
+                                     f"(now on {self._path()})")
+        return self._path()
+
+    def delete_risk_task(self):
+        """Delete -> reason CozevaQA -> Okay on the Risk POC page. Opens the Risk POC task again when
+        another page is shown (e.g. the Quality delete failed). Returns the page shown afterwards."""
+        buttons = self._visible(self.RISK_DELETE)
+        if not buttons:
+            if not self.risk_poc_url:
+                raise AssertionError("Not on the Risk POC page, and its link is not known")
+            self.navigate_to_url(self.risk_poc_url)
+            self._wait_form_ajax("Risk POC page", timeout=180)
+            buttons = [self._wait_visible(self.RISK_DELETE, "Delete on the Risk POC page", timeout=120)]
+        before = self.driver.current_url
+        self.scroll_to_view(buttons[0])
+        self.click_element(buttons[0], desc="Delete (Risk POC)")
+        self._confirm_task_delete("Risk POC task")
+        try:
+            WebDriverWait(self.driver, 60, ignored_exceptions=[StaleElementReferenceException]).until(
+                lambda d: d.current_url != before or not self._visible(self.RISK_DELETE))
+        except TimeoutException:
+            raise AssertionError("Okay clicked, but the Risk POC page still shows its Delete button")
+        self.poc_opened = False
+        return self._path()

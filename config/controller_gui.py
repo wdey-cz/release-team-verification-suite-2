@@ -841,6 +841,7 @@ class RunTestForm(QtWidgets.QWidget):
         self.marker_combo.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
         self.marker_combo.setMinimumWidth(220)
         self.marker_combo.setMaximumWidth(500)
+        self.marker_combo.setMaxVisibleItems(25)  # show every package without scrolling
         self.package_desc_input = ui_label("", "muted", wrap=True)  # the selected package's description
         pkg_col = QtWidgets.QVBoxLayout()
         pkg_col.setSpacing(4)
@@ -1934,6 +1935,13 @@ class ControllerWindow(QtWidgets.QMainWindow):
         if self.assists is None:
             self.assists = ConfigAssists()
             created = True
+            # Keep the package list in step with assets/test_packages.json,
+            # so new packages show up without re-running first-time setup.
+            try:
+                self.assists.db.create_test_package_table()
+                self.assists.db.load_test_packages_from_dict()
+            except Exception as e:
+                self._append_log(f"[WARN] Could not sync test packages: {e}")
         self._refresh_db_path_label()
         self._refresh_account_panel()
         # self._refresh_profiles_table()
